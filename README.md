@@ -22,7 +22,7 @@ You need Blender 5.1 or later, with Bonsai installed.
 https://raw.githubusercontent.com/danielcarli/ArqBoom-Extensions/main/index.json
 ```
 
-**From a file:** download [`arqboom_rev_mode-1.4.0.zip`](dist/arqboom_rev_mode-1.4.0.zip) (**Download raw file**), do not unzip it, and drag it into the Blender window. Uninstall this copy before you switch to the address above, because two copies of an add-on clash.
+**From a file:** download [`arqboom_rev_mode-1.5.0.zip`](dist/arqboom_rev_mode-1.5.0.zip) (**Download raw file**), do not unzip it, and drag it into the Blender window. Uninstall this copy before you switch to the address above, because two copies of an add-on clash.
 
 ## Use
 
@@ -65,9 +65,19 @@ With the mouse over the drawing, type two letters to start a command, one after 
 |---|---|
 | Build | `WA` wall, `DR` door, `WN` window, `CL` column, `BM` beam, `SB` floor, `RF` roof, `ST` stair, `RL` railing, `CM` component, `RM` room, `LL` level, `GR` grid |
 | Modify | `MD` select, `MV` move, `CO` copy, `RO` rotate, `AR` array, `MM` mirror, `DE` delete, `TR` trim to corner, `EX` extend, `AL` align, `OF` offset, `SL` split wall, `AT` attach to roof |
-| Annotate | `DI` dimension, `TX` text, `ME` measure |
+| Annotate | `DI` dimension, `TX` text, `TG` tag, `ME` measure |
 
 In the Rev Mode tab they take the place of Blender's one-letter keys, such as `G` to move. To have those back, untick **Two-Letter Shortcuts** in the **View** tab.
+
+### Tags and schedules
+
+![Tags on a floor plan](docs/tags.png)
+
+Open one of your own plans and use **Tag All**, in the **Annotate** tab: every room gets its name and area, and every door and window its mark and size. **Tag** does it for one piece at a time, with a click. A tag shows what is in the project, so it changes with it, and it is printed with the drawing.
+
+Doors and windows without a mark are numbered along the way (`D1`, `W1`). The ones of the same type and size share a mark. Change it in the properties, or in the **Doors and Windows** schedule of the **Quantities** tab.
+
+In the schedules, a click on a type selects its pieces. **All Pieces** lists everything in the project, with a search.
 
 ### Room isometrics
 
@@ -85,6 +95,7 @@ The area of a door or window is its nominal width times its height. Pieces witho
 
 - **Mirror** turns the copy, it does not reverse its shape. Check which way the doors open.
 - Doors and windows that came from another program as fixed shapes cannot change size.
+- The schedules open in a window and are saved as a spreadsheet. They cannot be placed on a drawing yet.
 - A dimension belongs to its plan, but does not follow a wall that moves.
 - In IFC2X3 projects Bonsai cannot create new doors, windows, columns, beams and roofs. The add-on says so instead of trying.
 - The grey of the cut walls is only on the screen, not in printable drawings.
@@ -102,7 +113,7 @@ python tests/test_security.py            # imports, files, network, permissions,
 # the next two need a Python with ifcopenshell and numpy
 python tests/make_sample.py sample.ifc
 python tests/make_hostile.py sample.ifc hostile.ifc
-# scenarios: safety, hostile, unplug, drawing, drawings, families, modify, performance
+# scenarios: safety, hostile, unplug, drawing, drawings, families, modify, tags, performance
 blender --enable-event-simulate -P tests/in_blender.py -- safety sample.ifc
 ```
 

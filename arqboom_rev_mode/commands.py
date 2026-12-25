@@ -339,6 +339,9 @@ def open_drawing(drawing_id):
     if space.local_view:
         bpy.ops.view3d.localview(frame_selected=False)
     bpy.ops.bim.activate_drawing(drawing=drawing_id)
+    from . import annotate as annotations
+
+    annotations.smaller_crosses(views.bonsai_tool(), views.bonsai_tool().Ifc.get().by_id(drawing_id))
     clean_overlay(space)                          # the style of the drawing turns these on again
     if space.region_3d.view_perspective == "CAMERA":
         bpy.ops.view3d.view_center_camera()
@@ -385,6 +388,9 @@ COMMANDS = {
     "dimension": Command("Dimension", "own:dimension", "Add a dimension to the open drawing", "drawing", annotate("DIMENSION")),
     "text": Command("Text", "own:text", "Add a text to the open drawing", "drawing", annotate("TEXT")),
     "leader": Command("Leader", "own:leader", "Add a text with a leader to the open drawing", "drawing", annotate("TEXT_LEADER")),
+    "tag": Command("Tag", "own:tag", "Tag a piece or a room of the open drawing: click it", "drawing", lambda: bpy.ops.arqrev.tag("INVOKE_DEFAULT")),
+    "tag_all": Command("Tag All", "own:tag_all", "Put a tag on every room, door and window of the open plan that has none", "drawing",
+                       lambda: bpy.ops.arqrev.tag_all("INVOKE_DEFAULT")),
     "level": Command("Level", "own:level", "Add a level mark to the open section or elevation", "drawing", annotate("SECTION_LEVEL")),
     "line": Command("Line", "own:line", "Add a line to the open drawing", "drawing", annotate("LINEWORK")),
     "plan_drawing": Command("Plan Drawing", "own:plan_drawing", "Create a printable drawing of the open floor plan", run=lambda: new_drawing("PLAN_VIEW")),
@@ -394,6 +400,7 @@ COMMANDS = {
                           run=lambda: bpy.ops.arqrev.quantities("INVOKE_DEFAULT") == {"FINISHED"}),
     "openings_schedule": Command("Doors and Windows", "own:schedule", "List the doors and windows, with sizes and areas", run=lambda: bpy.ops.arqrev.schedule("INVOKE_DEFAULT", kind="OPENINGS")),
     "rooms_schedule": Command("Rooms", "own:schedule", "List the rooms, with their areas", run=lambda: bpy.ops.arqrev.schedule("INVOKE_DEFAULT", kind="ROOMS")),
+    "pieces_schedule": Command("All Pieces", "own:schedule", "List all the pieces of the project, by category and type", run=lambda: bpy.ops.arqrev.schedule("INVOKE_DEFAULT", kind="PIECES")),
     "spreadsheet": Command("Save Spreadsheet", "own:spreadsheet", "Save the quantities as a spreadsheet, to open in Excel", run=lambda: bpy.ops.arqrev.spreadsheet("INVOKE_DEFAULT")),
 }
 

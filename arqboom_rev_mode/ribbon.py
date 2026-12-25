@@ -19,6 +19,7 @@ TABS = {                          # name, and groups of commands
         ("measure",),
         ("plan_drawing", "section_drawing", "elevation_drawing"),
         ("dimension", "text", "leader", "level", "line"),
+        ("tag", "tag_all"),
     )),
     "MODIFY": ("Modify", (
         ("select",),
@@ -28,7 +29,7 @@ TABS = {                          # name, and groups of commands
     )),
     "QUANTITIES": ("Quantities", (
         ("quantities",),
-        ("openings_schedule", "rooms_schedule", "spreadsheet"),
+        ("openings_schedule", "rooms_schedule", "pieces_schedule", "spreadsheet"),
     )),
     "VIEW": ("View", (
         ("plan_drawing", "section_drawing", "elevation_drawing"),

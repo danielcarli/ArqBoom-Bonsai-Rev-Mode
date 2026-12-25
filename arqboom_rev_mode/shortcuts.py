@@ -12,7 +12,7 @@ KEYS = {
     "CM": "component", "RM": "room", "LL": "new_level", "GR": "new_grid",
     "MV": "move", "CO": "copy", "RO": "rotate", "DE": "delete", "AR": "array", "MM": "mirror", "OF": "offset", "SL": "split", "TR": "trim",
     "EX": "extend", "AL": "align", "MD": "select", "AT": "attach",
-    "DI": "dimension", "TX": "text", "ME": "measure",
+    "DI": "dimension", "TX": "text", "TG": "tag", "ME": "measure",
 }
 WAIT = 2.0                        # s for the second letter
 added = []                        # (keymap, item)

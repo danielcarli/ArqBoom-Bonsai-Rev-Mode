@@ -22,7 +22,7 @@ Necesita Blender 5.1 o posterior, con Bonsai instalado.
 https://raw.githubusercontent.com/danielcarli/ArqBoom-Extensions/main/index.json
 ```
 
-**Desde el archivo:** descargue [`arqboom_rev_mode-1.4.0.zip`](dist/arqboom_rev_mode-1.4.0.zip) (**Download raw file**), no lo descomprima y arrástrelo a la ventana de Blender. Desinstale esa copia antes de pasar a la dirección de arriba, porque dos copias entran en conflicto.
+**Desde el archivo:** descargue [`arqboom_rev_mode-1.5.0.zip`](dist/arqboom_rev_mode-1.5.0.zip) (**Download raw file**), no lo descomprima y arrástrelo a la ventana de Blender. Desinstale esa copia antes de pasar a la dirección de arriba, porque dos copias entran en conflicto.
 
 ## Usar
 
@@ -65,9 +65,19 @@ Con el ratón sobre el dibujo, escriba dos letras, una después de la otra, para
 |---|---|
 | Construir | `WA` muro, `DR` puerta, `WN` ventana, `CL` pilar, `BM` viga, `SB` losa, `RF` cubierta, `ST` escalera, `RL` barandilla, `CM` componente, `RM` habitación, `LL` nivel, `GR` ejes |
 | Modificar | `MD` seleccionar, `MV` mover, `CO` copiar, `RO` rotar, `AR` matriz, `MM` simetría, `DE` borrar, `TR` unir en esquina, `EX` extender, `AL` alinear, `OF` desfase, `SL` dividir muro, `AT` unir a la cubierta |
-| Anotar | `DI` cota, `TX` texto, `ME` medir |
+| Anotar | `DI` cota, `TX` texto, `TG` etiqueta, `ME` medir |
 
 En la pestaña del Modo Rev ocupan el lugar de las teclas de una letra de Blender, como la `G` de mover. Para recuperarlas, desmarque **Atajos de dos letras** en la pestaña **Vista**.
+
+### Etiquetas y tablas
+
+![Etiquetas en una planta](docs/tags.png)
+
+Abra una de sus plantas y use **Etiquetar todo**, en la pestaña **Anotar**: cada habitación recibe su nombre y su área, y cada puerta y ventana, su marca y sus medidas. **Etiqueta** lo hace para una pieza cada vez, con un clic. La etiqueta muestra lo que hay en el proyecto, así que cambia con él, y sale en el dibujo para imprimir.
+
+Las puertas y ventanas sin marca se numeran en ese momento (`P1`, `V1`). Las del mismo tipo y tamaño comparten la marca. Cámbiela en las propiedades o en la tabla de puertas y ventanas de la pestaña **Cantidades**.
+
+En las tablas, un clic en un tipo selecciona sus piezas. **Todas las piezas** muestra el proyecto entero, con búsqueda.
 
 ### Isométricas de las habitaciones
 
@@ -85,6 +95,7 @@ El área de una puerta o ventana es su ancho por su altura nominales. Las piezas
 
 - **Simetría** gira la copia, no invierte su forma. Compruebe hacia qué lado abren las puertas.
 - Las puertas y ventanas que vinieron de otro programa como forma fija no cambian de tamaño.
+- Las tablas se abren en una ventana y se guardan como planilla. Todavía no se pueden colocar en un dibujo.
 - La cota pertenece a la planta, pero no acompaña a un muro que se mueve.
 - En proyectos IFC2X3, Bonsai no puede crear puertas, ventanas, columnas, vigas ni cubiertas nuevas. El complemento avisa en vez de intentarlo.
 - El gris de los muros cortados aparece solo en la pantalla, no en los planos para imprimir.
@@ -102,7 +113,7 @@ python tests/test_security.py            # imports, files, network, permissions,
 # the next two need a Python with ifcopenshell and numpy
 python tests/make_sample.py sample.ifc
 python tests/make_hostile.py sample.ifc hostile.ifc
-# scenarios: safety, hostile, unplug, drawing, drawings, families, modify, performance
+# scenarios: safety, hostile, unplug, drawing, drawings, families, modify, tags, performance
 blender --enable-event-simulate -P tests/in_blender.py -- safety sample.ifc
 ```
 

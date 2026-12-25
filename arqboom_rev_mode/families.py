@@ -19,15 +19,6 @@ def shorter(text, most):
     return text if len(text) <= most else text[:most - 1].rstrip() + "…"
 
 
-def without_number(name):
-    """"Chair" from "Chair 12", but "Door 0.80 x 2.10" and "Pipe DN 50" keep their measure."""
-    rest = name.rstrip("0123456789")
-    base = rest.rstrip(" :#-")
-    last = base.split()[-1] if base else ""
-    measure = last in ("x", "X", "Ø") or (last.isupper() and len(last) < 4)
-    return name if rest == name or rest == base or measure else base
-
-
 def with_count(text, count):
     return tr(text) + " (" + (tr("1 piece") if count == 1 else tr("{} pieces").format(count)) + ")"
 
@@ -50,7 +41,7 @@ def groups(tool):
         if t:                                     # the door and window types of IFC2X3 are not an IfcElementType
             rows.setdefault(t.id(), (t.id(), t.Name or "-", []))[2].append(element.id())
         else:                                     # pieces without a type are put together by name: "Chair 1", "Chair 2"
-            name = without_number((element.Name or "").strip()) or "-"
+            name = quantities.without_number((element.Name or "").strip()) or "-"
             rows.setdefault(name, (0, name, []))[2].append(element.id())
     cache["state"] = state
     cache["groups"] = sorted(((tr(kind), kind, sorted(rows.values(), key=lambda r: (not r[0], r[1].lower()))) for kind, rows in found.items()),
@@ -72,6 +63,21 @@ class ARQREV_OT_toggle_kind(bpy.types.Operator):
         return {"FINISHED"}
 
 
+def select(numbers):
+    """Select these pieces in the open view or, when it shows none of them, in the whole project. Returns how many."""
+    tool, context = views.bonsai_tool(), bpy.context
+    objects = [o for o in (tool.Ifc.get_object(tool.Ifc.get().by_id(i)) for i in numbers) if o]
+    seen = [o for o in objects if o.visible_get(viewport=context.space_data)]
+    if objects and not seen:                      # they are on another floor
+        views.show(context.window, "PROJECT", "", context.window_manager.arqrev.cut_height)
+        seen = [o for o in objects if o.visible_get(viewport=context.space_data)]
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in seen:
+        o.select_set(True)
+    context.view_layer.objects.active = seen[0] if seen else None
+    return len(seen)
+
+
 class ARQREV_OT_select_family(ArqRevOperator, bpy.types.Operator):
     bl_idname = "arqrev.select_family"
     bl_label = "Select Pieces"
@@ -86,17 +92,9 @@ class ARQREV_OT_select_family(ArqRevOperator, bpy.types.Operator):
     def run(self):
         tool, context = views.bonsai_tool(), bpy.context
         pieces = next((r[2] for _, kind, rows in groups(tool) if kind == self.kind for r in rows if str(r[0] or r[1]) == self.row), [])
-        objects = [o for o in (tool.Ifc.get_object(tool.Ifc.get().by_id(i)) for i in pieces) if o]
-        seen = [o for o in objects if o.visible_get(viewport=context.space_data)]
-        if objects and not seen:                  # they are on another floor
-            views.show(context.window, "PROJECT", "", context.window_manager.arqrev.cut_height)
-            seen = [o for o in objects if o.visible_get(viewport=context.space_data)]
-        bpy.ops.object.select_all(action="DESELECT")
-        for o in seen:
-            o.select_set(True)
-        context.view_layer.objects.active = seen[0] if seen else None
+        count = select(pieces)
         context.window_manager.arqrev.family = self.row
-        self.report({"INFO"}, tr("Selected: {}").format(len(seen)))
+        self.report({"INFO"}, tr("Selected: {}").format(count))
         return True
 
 

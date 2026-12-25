@@ -14,6 +14,8 @@ from .i18n import tr
 
 SNAP = 12                         # pixels between the pointer and a corner for the corner to be used
 RING = [(0, 0)] + [(x * 9, y * 9) for x, y in ((1, 0), (-1, 0), (0, 1), (0, -1), (0.7, 0.7), (-0.7, 0.7), (0.7, -0.7), (-0.7, -0.7))]
+CROSS = 0.08                      # m
+WHITE, BLACK = (1, 1, 1, 1), (0.02, 0.02, 0.02, 1)
 COLOUR = (0.0, 0.45, 0.85, 1.0)
 # clicks that each kind of annotation needs, and what to ask for at each one
 STEPS = {
@@ -22,6 +24,7 @@ STEPS = {
     "TEXT_LEADER": ("Click what the text is about", "Click where the text goes"),
     "TEXT": ("Click where the text goes",),
     "SECTION_LEVEL": ("Click the level to mark",),
+    "TAG": ("Click a door, a window, a room or any other piece",),
 }
 
 
@@ -36,6 +39,16 @@ class Pointer:
         self.forward = -(matrix.to_3x3() @ Vector((0, 0, 1))).normalized()
         # annotations sit just in front of the camera, as Bonsai puts them
         self.plane = matrix.translation + self.forward * (camera.data.clip_start + 0.05)
+
+    def piece(self, x, y):
+        """The objects under the mouse, the nearest first."""
+        found = []
+        for dx, dy in RING:
+            origin = self.free((x + dx, y + dy))
+            hit = origin and self.scene.ray_cast(self.depsgraph, origin, self.forward, distance=self.camera.data.clip_end)
+            if hit and hit[0] and hit[4].original not in found:
+                found.append(hit[4].original)
+        return found
 
     def on_plane(self, point):
         return point - self.forward * (point - self.plane).dot(self.forward)
@@ -98,7 +111,7 @@ def moved_aside(first, second, pointer, forward):
 
 
 def add(object_type, points):
-    """Create the annotation on the open drawing."""
+    """Create the annotation on the open drawing. choose() selects it."""
     from bonsai.bim.module.drawing.annotation import Annotator
     import bonsai.core.drawing as core
     import bonsai.tool as tool
@@ -114,9 +127,34 @@ def add(object_type, points):
         obj = core.add_annotation(tool.Ifc, tool.Collector, tool.Drawing, drawing=drawing, object_type=object_type, relating_type=None, enable_editing=False)
     finally:
         Annotator.get_placeholder_coords = original
+    if obj.type == "EMPTY":
+        obj.empty_display_size = CROSS
+    return obj
+
+
+def choose(obj):
     bpy.ops.object.select_all(action="DESELECT")
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
+
+
+def smaller_crosses(tool, drawing):
+    """Bonsai shows each text over a cross of two metres, to select it by."""
+    for element in tool.Drawing.get_group_elements(tool.Drawing.get_drawing_group(drawing)):
+        obj = tool.Ifc.get_object(element)
+        if obj and obj.type == "EMPTY":
+            obj.empty_display_size = CROSS
+
+
+def match_paper(on_paper):
+    """Bonsai writes in white, for its dark background. On the white of our tab the drawings are written in black.
+    A colour that the user chose in the preferences of Bonsai is left alone."""
+    preferences = next((a.preferences for a in bpy.context.preferences.addons if a.module.split(".")[-1] == "bonsai"), None)
+    if not hasattr(preferences, "decorations_colour"):
+        return
+    present = tuple(round(c, 3) for c in preferences.decorations_colour)
+    if present == (WHITE if on_paper else BLACK):
+        preferences.decorations_colour = BLACK if on_paper else WHITE
 
 
 previews = []                     # draw handler of the running annotation
@@ -128,12 +166,10 @@ def stop():
         bpy.types.SpaceView3D.draw_handler_remove(previews.pop(), "WINDOW")
 
 
-class ARQREV_OT_annotate(bpy.types.Operator):
-    bl_idname = "arqrev.annotate"
-    bl_label = "Annotate"
-    bl_options = {"REGISTER", "UNDO", "INTERNAL"}
+class ClickOperator:
+    """Asks for the clicks of STEPS[self.object_type] on the open drawing."""
 
-    object_type: bpy.props.StringProperty(options={"HIDDEN", "SKIP_SAVE"})
+    bl_options = {"REGISTER", "UNDO", "INTERNAL"}
 
     def invoke(self, context, event):
         tool = views.bonsai_tool()
@@ -176,24 +212,6 @@ class ARQREV_OT_annotate(bpy.types.Operator):
             return {"RUNNING_MODAL"}
         return self.finish(context)
 
-    def finish(self, context):
-        from bonsai.bim.ifc import IfcStore
-
-        self.points = self.placed()
-        try:
-            IfcStore.execute_ifc_operator(self, context)
-        except Exception as error:                # Ctrl+Z takes back what was already written
-            print("ArqBoom Rev Mode:", error)
-            self.report({"WARNING"}, tr("Bonsai could not create the annotation"))
-            return self.end(context, {"CANCELLED"})
-        self.end(context, None)
-        if self.object_type in {"TEXT", "TEXT_LEADER"}:
-            bpy.ops.bim.edit_text_popup()
-        return {"FINISHED"}
-
-    def _execute(self, context):
-        add(self.object_type, self.points)
-
     def placed(self):
         """The points so far and the pointer, as they would be in the annotation."""
         points = list(self.points)
@@ -231,6 +249,31 @@ class ARQREV_OT_annotate(bpy.types.Operator):
         context.window.cursor_modal_restore()
         context.area.tag_redraw()
         return result
+
+
+class ARQREV_OT_annotate(ClickOperator, bpy.types.Operator):
+    bl_idname = "arqrev.annotate"
+    bl_label = "Annotate"
+
+    object_type: bpy.props.StringProperty(options={"HIDDEN", "SKIP_SAVE"})
+
+    def finish(self, context):
+        from bonsai.bim.ifc import IfcStore
+
+        self.points = self.placed()
+        try:
+            IfcStore.execute_ifc_operator(self, context)
+        except Exception as error:                # Ctrl+Z takes back what was already written
+            print("ArqBoom Rev Mode:", error)
+            self.report({"WARNING"}, tr("Bonsai could not create the annotation"))
+            return self.end(context, {"CANCELLED"})
+        self.end(context, None)
+        if self.object_type in {"TEXT", "TEXT_LEADER"}:
+            bpy.ops.bim.edit_text_popup()
+        return {"FINISHED"}
+
+    def _execute(self, context):
+        choose(add(self.object_type, self.points))
 
 
 CLASSES = (ARQREV_OT_annotate,)

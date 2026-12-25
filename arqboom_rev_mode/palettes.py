@@ -390,6 +390,10 @@ class ARQREV_PT_properties(Palette, bpy.types.Panel):
 
         column = self.section("Identity Data")
         self.field(column, state, "name", "Name")
+        if element.is_a() in quantities.MARKS:
+            row = column.split(factor=0.42)
+            row.label(text=tr("Mark"), translate=False)
+            row.operator("arqrev.set_mark", text=quantities.mark_of(element) or "...", translate=False).number = element.id()
         row = layout.row()
         row.enabled = bool(changed_fields(state)) or state.name != (element.Name or "")
         row.scale_y = 1.2

@@ -9,10 +9,10 @@ from time import time
 import bpy
 from bpy.app.handlers import persistent
 
-from . import annotate, commands, drawings, families, gridlines, modify, palettes, poche, quantities, ribbon, shortcuts, tab, views
+from . import annotate, commands, drawings, families, gridlines, modify, palettes, poche, quantities, ribbon, schedules, shortcuts, tab, tags, views
 from .i18n import tr
 
-MODULES = (commands, drawings, annotate, quantities, families, modify, shortcuts, ribbon, palettes, tab)
+MODULES = (commands, drawings, annotate, quantities, families, tags, schedules, modify, shortcuts, ribbon, palettes, tab)
 known_objects = set()
 undone = []                       # not empty when tick() has to look at the view again
 hidden_panels = []                # Blender's own panels of the Tool tab, changed so as not to show in our palettes
@@ -142,6 +142,7 @@ def tick():
     try:
         context = bpy.context
         window = next((w for w in context.window_manager.windows if w.workspace.get(views.MARK)), None)
+        annotate.match_paper(window is not None)
         if window is None:
             return 1.0
         current = {o.session_uid for o in bpy.data.objects}
@@ -155,7 +156,7 @@ def tick():
         tab.keep_fitted(window)
         with context.temp_override(window=window, screen=window.screen):
             changed = palettes.read_fields(bpy.context) | quantities.Watch.look(bpy.context, time())
-            if poche.update(window, context.window_manager.arqrev.cut_height) or changed:
+            if poche.update(window, context.window_manager.arqrev.cut_height) | changed | tags.late():
                 redraw()
             override = views.view_context(window)
             kind, _ = views.current(window.workspace)
@@ -233,6 +234,7 @@ def register():
     hide_blender_panels()
     poche.register()
     gridlines.register()
+    tags.register()
     shortcuts.register()
     bpy.types.UI_MT_button_context_menu.prepend(drawings.draw_context_menu)
     bpy.types.VIEW3D_MT_editor_menus.append(draw_enter)
@@ -244,8 +246,10 @@ def register():
 
 def unregister():
     annotate.stop()
+    annotate.match_paper(False)
     poche.unregister()
     gridlines.unregister()
+    tags.unregister()
     shortcuts.unregister()
     for window in bpy.context.window_manager.windows:      # what a command that was waiting for a click leaves behind
         window.cursor_modal_restore()

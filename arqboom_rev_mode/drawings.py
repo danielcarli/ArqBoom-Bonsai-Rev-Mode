@@ -70,6 +70,12 @@ def by_storey(ifc, storeys):
     return plans, others
 
 
+def storey_of(tool, drawing):
+    """GlobalId of the storey that the plan belongs to, or None."""
+    plans, _ = by_storey(tool.Ifc.get(), views.Storeys(tool))
+    return next((key for key, found in plans.items() if drawing in found), None)
+
+
 def is_class(text):
     return text.startswith("Ifc") and text.isalnum()
 

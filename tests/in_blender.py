@@ -329,7 +329,7 @@ def hostile():
     except RuntimeError as error:                 # refused with a message
         print("     ", error)
     yield 2
-    for kind in ("openings_schedule", "rooms_schedule"):
+    for kind in ("openings_schedule", "rooms_schedule", "pieces_schedule"):
         run("arqrev.command", command=kind)
         yield 0.7
     # Bonsai does not open a file with places that are part of each other, so they are made here
@@ -583,7 +583,7 @@ def families():
     pieces = [e for e in ifc.by_type("IfcElement") if not e.is_a("IfcFeatureElement") and not e.is_a("IfcGeographicElement")]
     check(sorted(i for _, row in rows for i in row[2]) == sorted(e.id() for e in pieces), f"every piece is listed once: {len(pieces)} in {len(rows)} rows")
     names = {"Chair 12": "Chair", "Door 0.80 x 2.10": "Door 0.80 x 2.10", "Pipe DN 50": "Pipe DN 50", "Window:4711": "Window", "7": "7", "": ""}
-    check({n: module.without_number(n) for n in names} == names, "numbered pieces are put together, and measures stay in the name")
+    check({n: rev.quantities.without_number(n) for n in names} == names, "numbered pieces are put together, and measures stay in the name")
     state.kinds = "|".join({kind for kind, _ in rows})
     yield 0.5
     state.search = "wall"
@@ -853,6 +853,131 @@ def modify():
     rev.i18n.preferences().shortcuts = True
 
 
+def tags():
+    """Marks of doors and windows, tags on a plan by click and all at once, and the schedules."""
+    module, quantities = rev.tags, rev.quantities
+    errors()
+    yield from enter()
+    ifc = tool().Ifc.get()
+    storey = next(iter(views.Storeys(tool()).entities))
+
+    def marks():
+        return [quantities.mark_of(e) for c in quantities.MARKS for e in ifc.by_type(c) if quantities.size_of(e)]
+
+    doors = list(filter(quantities.size_of, ifc.by_type("IfcDoor")))
+    if not doors:
+        execute("arqrev.number_openings")
+        check(True, "a project without doors is left alone")
+        return
+    before = contents()
+    execute("arqrev.number_openings")
+    check(marks() and all(marks()), f"every door and window has a mark: {sorted(set(marks()))}")
+    kinds = {}
+    for c in quantities.MARKS:
+        for e in filter(quantities.size_of, ifc.by_type(c)):
+            kinds.setdefault(quantities.mark_of(e), set()).add((c, quantities.alike(e)))
+    check(all(len(k) == 1 for k in kinds.values()) and len(kinds) == len({k for v in kinds.values() for k in v}), "one mark for each type and size")
+    first = quantities.mark_of(doors[0])
+    same = marks().count(first)
+    execute("arqrev.set_mark", number=doors[0].id(), mark="PX")
+    check(marks().count("PX") == same, f"a new mark goes to all {same} doors alike")
+    execute("arqrev.number_openings")
+    check(marks().count("PX") == same, "numbering again keeps the marks that exist")
+    execute_refused("arqrev.set_mark", number=999999999, mark="A")
+    for _ in range(3):
+        execute("arqrev.command", command="undo")
+        yield 0.3
+    check(contents() == before, "and three times undo brings the project back")
+
+    execute("arqrev.save_plan", storey=storey, name="Tags")
+    yield 1
+    drawing = tool().Drawing.get_document_props().get_active_drawing()
+    before = contents()
+
+    def texts():
+        found = {}
+        for e in tool().Drawing.get_group_elements(tool().Drawing.get_drawing_group(drawing)):
+            if e.ObjectType == "TEXT":
+                product = tool().Drawing.get_assigned_product(e)
+                value = tool().Drawing.replace_text_literal_variables(tool().Drawing.get_text_literal(tool().Ifc.get_object(e)).Literal, product)
+                found.setdefault(product, []).append(value)
+        return found
+
+    execute("arqrev.tag_all", rooms=True, doors=True, windows=True, furniture=True, sizes=True)
+    yield 0.5
+    made = texts()
+    check(made and all(len(v) == 1 for v in made.values()), f"one tag for each piece of the plan: {len(made)}")
+    check(not any("None" in v or "{" in v or "`" in v or not v.strip() for vs in made.values() for v in vs), f"with its data: {sorted(v for vs in made.values() for v in vs)[:12]}")
+    on_paper = [tool().Ifc.get_object(drawing).matrix_world.inverted() @ tool().Ifc.get_object(e).matrix_world.translation
+                for e in ifc.by_type("IfcAnnotation") if e.ObjectType == "TEXT" and tool().Ifc.get_object(e)]
+    colour = tuple(round(c, 3) for c in tool().Blender.get_addon_preferences().decorations_colour)
+    check(colour == rev.annotate.BLACK, "written in black on the white paper")
+    check(max(p.z for p in on_paper) - min(p.z for p in on_paper) < 0.01 and max(p.z for p in on_paper) < 0, "all on the plane of the drawing")
+    execute_refused("arqrev.tag_all", rooms=True, doors=True, windows=True, furniture=True, sizes=True)
+    check(texts().keys() == made.keys(), "a second time nothing is tagged twice")
+    door = next((e for e in made if e.is_a("IfcDoor")), None)
+    if door:
+        execute("arqrev.set_mark", number=door.id(), mark="PZ")
+        check(texts()[door][0].startswith("PZ"), "a tag follows the mark of its door")
+        execute("arqrev.command", command="undo")
+        yield 0.3
+    execute("arqrev.duplicate_drawing", drawing_id=drawing.id(), name="Tags 2", annotations=True)
+    yield 0.5
+    copy = next(d for d in rev.drawings.all_drawings(ifc) if d.Name == "Tags 2")
+    check(module.tagged(tool(), copy) == set(made), "a plan duplicated with detailing keeps the tags of its pieces")
+    for _ in range(2):
+        execute("arqrev.command", command="undo")
+        yield 0.5
+    check(contents() == before, "undo takes the tags away")
+    check(not errors(), "the ribbon and the palettes draw without errors")
+
+    # by click
+    execute("arqrev.open_drawing", drawing_id=drawing.id())
+    yield 0.5
+    from bpy_extras.view3d_utils import location_3d_to_region_2d
+
+    override = views.view_context(window())
+    region, view, place = override["region"], override["space_data"].region_3d, [0, 0]
+
+    def click(point):
+        pixel = location_3d_to_region_2d(region, view, point)
+        for step in range(4):
+            place[:] = int(region.x + pixel.x) + 3 - step, int(region.y + pixel.y)
+            window().event_simulate(type="MOUSEMOVE", value="NOTHING", x=place[0], y=place[1])
+            yield 0.05
+        window().event_simulate(type="LEFTMOUSE", value="PRESS", x=place[0], y=place[1])
+        yield 0.05
+        window().event_simulate(type="LEFTMOUSE", value="RELEASE", x=place[0], y=place[1])
+        yield 0.5
+
+    rooms = module.rooms_here(tool())
+    if rooms:
+        run("arqrev.command", command="tag")
+        yield 0.2
+        yield from click(module.middle_of(module.floor_of(rooms[0])))
+        check(len(texts()) == 1, f"a click tags what is there: {list(texts().values())}")
+    walls = [o for e in ifc.by_type("IfcWall") if (o := tool().Ifc.get_object(e)) and views.Storeys(tool()).of(o) == storey and o.type == "MESH"]
+    if walls:
+        low, high = ([pick(c[i] for c in walls[0].bound_box) for i in range(3)] for pick in (min, max))
+        count = len(texts())
+        run("arqrev.command", command="tag")
+        yield 0.2
+        yield from click(walls[0].matrix_world @ Vector([a * 0.95 + b * 0.05 if i == 0 else (a + b) / 2 for i, (a, b) in enumerate(zip(low, high))]))
+        check(len(texts()) == count + 1, f"or a wall, with its type: {list(texts().values())[-1:]}")
+    check(not window().modal_operators, "and the command ends")
+
+    for kind in ("OPENINGS", "ROOMS", "PIECES"):
+        run("arqrev.schedule", kind=kind)
+        yield 0.5
+        window().event_simulate(type="ESC", value="PRESS", x=place[0], y=place[1])
+        yield 0.2
+        window().event_simulate(type="ESC", value="RELEASE", x=place[0], y=place[1])
+        yield 0.2
+    execute("arqrev.select_pieces", numbers=f"{doors[0].id()},999999999,x")
+    check(bpy.context.view_layer.objects.active == tool().Ifc.get_object(doors[0]), "a line of a schedule selects its pieces")
+    check(not errors(), "the schedules draw without errors")
+
+
 def performance():
     elements = len(tool().Ifc.get().by_type("IfcElement"))
     limits = []
@@ -921,6 +1046,15 @@ def performance():
     rev.families.cache["state"] = None
     measure("read the families again after a change", 0.5, lambda: rev.families.groups(tool()), 1)
     state.browser = "VIEWS"
+    ifc = tool().Ifc.get()
+    measure("read the doors and windows of their schedule", 0.05, lambda: [quantities.openings(ifc, c) for c in quantities.MARKS])
+    measure("read the rooms of their schedule", 0.05, lambda: [quantities.quantities_of(r) for r in ifc.by_type("IfcSpace")])
+    drawing = next(d for d in rev.drawings.all_drawings(ifc) if rev.drawings.storey_of(tool(), d))
+    execute("arqrev.open_drawing", drawing_id=drawing.id())
+    yield 0.5
+    if rev.tags.rooms_here(tool()) or ifc.by_type("IfcDoor"):
+        measure("tag a whole plan", 8, lambda: execute("arqrev.tag_all", rooms=True, doors=True, windows=True, furniture=True, sizes=True), 1)
+        yield 0.5
     measure("check whether the quantities are out of date", 1.0, lambda: quantities.fingerprint(tool().Ifc.get()), 2)
     measure("calculate the quantities", 60, lambda: run("arqrev.quantities"), 1)
     yield 1
@@ -931,7 +1065,7 @@ def main():
     bpy.context.preferences.view.show_splash = False
     bpy.ops.bim.load_project(filepath=path)
     yield 2
-    yield from {"safety": safety, "hostile": hostile, "unplug": unplug, "drawing": drawing, "drawings": drawings, "families": families, "modify": modify, "performance": performance}[scenario]()
+    yield from {"safety": safety, "hostile": hostile, "unplug": unplug, "drawing": drawing, "drawings": drawings, "families": families, "modify": modify, "tags": tags, "performance": performance}[scenario]()
 
 
 steps = main()

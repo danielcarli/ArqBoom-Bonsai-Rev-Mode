@@ -24,7 +24,7 @@ https://raw.githubusercontent.com/danielcarli/ArqBoom-Extensions/main/index.json
 
 **Pelo arquivo:**
 
-1. Baixe o arquivo [`arqboom_rev_mode-1.4.0.zip`](dist/arqboom_rev_mode-1.4.0.zip) (botão **Download raw file**). Não descompacte.
+1. Baixe o arquivo [`arqboom_rev_mode-1.5.0.zip`](dist/arqboom_rev_mode-1.5.0.zip) (botão **Download raw file**). Não descompacte.
 2. Arraste o zip para dentro da janela do Blender e confirme.
 
 Desinstale essa cópia antes de passar para o endereço acima, porque duas cópias entram em conflito.
@@ -70,9 +70,19 @@ Com o mouse sobre o desenho, digite duas letras, uma depois da outra, para come�
 |---|---|
 | Construir | `WA` parede, `DR` porta, `WN` janela, `CL` pilar, `BM` viga, `SB` laje, `RF` telhado, `ST` escada, `RL` guarda-corpo, `CM` componente, `RM` ambiente, `LL` nível, `GR` eixos |
 | Modificar | `MD` selecionar, `MV` mover, `CO` copiar, `RO` girar, `AR` matriz, `MM` espelhar, `DE` apagar, `TR` unir no canto, `EX` estender, `AL` alinhar, `OF` paralela, `SL` dividir parede, `AT` anexar ao telhado |
-| Anotar | `DI` cota, `TX` texto, `ME` medir |
+| Anotar | `DI` cota, `TX` texto, `TG` tag, `ME` medir |
 
 Na aba do Modo Rev, eles ocupam o lugar das teclas de uma letra do Blender, como o `G` de mover. Para voltar a elas, desmarque **Atalhos de duas letras** na aba **Vista**.
+
+### Tags e tabelas
+
+![Tags em uma planta](docs/tags.png)
+
+Abra uma das suas plantas e use **Tag em tudo**, na aba **Anotar**: cada ambiente recebe o nome e a área, e cada porta e janela, a marca e as medidas. **Tag** faz isso para uma peça de cada vez, com um clique. O tag mostra o que está no projeto, então muda junto com ele, e sai no desenho para imprimir.
+
+Portas e janelas sem marca são numeradas nessa hora (`P1`, `J1`). As de mesmo tipo e tamanho têm a mesma marca. Mude a marca nas propriedades ou na tabela **Portas e janelas** da aba **Quantitativos**.
+
+Nas tabelas, um clique em um tipo seleciona as peças dele. **Todas as peças** lista o projeto inteiro, com busca.
 
 ### Isométricas dos ambientes
 
@@ -90,6 +100,7 @@ A área de portas e janelas é a largura vezes a altura que estão no cadastro d
 
 - **Espelhar** gira a cópia, não inverte a forma dela. Confira o lado em que as portas abrem.
 - Portas e janelas que vieram de outro programa como forma fixa não mudam de tamanho.
+- As tabelas abrem em uma janela e são salvas como planilha. Ainda não podem ser colocadas em um desenho.
 - A cota pertence à planta, mas não acompanha uma parede que muda de lugar.
 - Em projetos IFC2X3, o Bonsai não cria portas, janelas, pilares, vigas e telhados novos. O complemento avisa em vez de tentar.
 - O cinza das paredes cortadas aparece só na tela, não nos desenhos para imprimir.

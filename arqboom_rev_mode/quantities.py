@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 ArqBoom
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Quantities: calculate them, tell when they no longer match the model, and list them.
+"""Quantities: calculate them, tell when they no longer match the model, and save them as a spreadsheet.
 
 The numbers are kept in the IFC file, in the standard quantity sets (Qto_...). A fingerprint of the geometry they were
 calculated from is kept in the project, in the property set ArqBoom_Quantities; when the geometry of the model has another
@@ -25,6 +25,7 @@ WAIT = 0.8                        # s without changes before the fingerprint is 
 BY_NUMBER = {"IfcPolygonalFaceSet", "IfcTriangulatedFaceSet", "IfcFacetedBrep", "IfcFaceBasedSurfaceModel", "IfcShellBasedSurfaceModel"}
 IGNORED = {"IfcOwnerHistory", "IfcGeometricRepresentationContext", "IfcGeometricRepresentationSubContext"}
 OPENINGS = {"IfcDoor": "Qto_DoorBaseQuantities", "IfcWindow": "Qto_WindowBaseQuantities"}
+MARKS = {"IfcDoor": "Pset_DoorCommon", "IfcWindow": "Pset_WindowCommon"}
 COLUMNS = ("Width", "Height", "Length", "Perimeter", "Area", "Volume")
 # columns of the spreadsheet, by the names of the standard quantities; the first one present is used
 SOURCES = {
@@ -207,20 +208,42 @@ def number(value, places=2):
     return text if language() == "EN" else text.replace(".", ",")
 
 
-def openings(ifc, ifc_class):
-    """([(name, width, height, count)], number of elements without a size), the widest first."""
+def mark_of(element):
+    """The mark of a door or window: the letters and numbers on its tags, such as P1. It is the standard property Reference."""
     import ifcopenshell.util.element as util
 
-    rows, unsized, scale = {}, 0, length_scale(ifc)
+    name = MARKS.get(element.is_a())
+    value = util.get_pset(element, name, "Reference") if name else None
+    return str(value).strip() if value else ""
+
+
+def without_number(name):
+    """"Chair" from "Chair 12", but "Door 0.80 x 2.10" and "Pipe DN 50" keep their measure."""
+    rest = name.rstrip("0123456789")
+    base = rest.rstrip(" :#-")
+    last = base.split()[-1] if base else ""
+    measure = last in ("x", "X", "Ø") or (last.isupper() and len(last) < 4)
+    return name if rest == name or rest == base or measure else base
+
+
+def alike(element):
+    """What the doors and windows with the same mark have in common: (name, width, height), in metres."""
+    import ifcopenshell.util.element as util
+
+    kind, scale = util.get_type(element), length_scale(element.file)
+    name = kind.Name if kind and kind.Name else without_number((element.Name or "").strip())
+    return name or "-", *(round(side * scale, 3) for side in size_of(element) or (0, 0))
+
+
+def openings(ifc, ifc_class):
+    """([(name, width, height, mark, [numbers of the pieces])], number of elements without a size), the largest first."""
+    rows, unsized = {}, 0
     for element in ifc.by_type(ifc_class):
-        size = size_of(element)
-        if size is None:
+        if size_of(element) is None:
             unsized += 1
-            continue
-        kind = util.get_type(element)
-        key = (kind.Name if kind and kind.Name else element.Name) or "-", *(round(side * scale, 3) for side in size)
-        rows[key] = rows.get(key, 0) + 1
-    return [(*key, count) for key, count in sorted(rows.items(), key=lambda r: (-r[0][1] * r[0][2], r[0][0]))], unsized
+        else:
+            rows.setdefault((*alike(element), mark_of(element)), []).append(element.id())
+    return [(*key, pieces) for key, pieces in sorted(rows.items(), key=lambda r: (-r[0][1] * r[0][2], r[0]))], unsized
 
 
 class ARQREV_OT_quantities(ArqRevOperator, bpy.types.Operator):
@@ -258,65 +281,6 @@ class ARQREV_OT_quantities(ArqRevOperator, bpy.types.Operator):
         self.count = calculate(views.bonsai_tool().Ifc.get())
 
 
-class ARQREV_OT_schedule(bpy.types.Operator):
-    bl_idname = "arqrev.schedule"
-    bl_label = "Schedule"
-    bl_options = {"INTERNAL"}
-
-    kind: bpy.props.StringProperty(options={"HIDDEN", "SKIP_SAVE"})
-
-    @classmethod
-    def description(cls, context, properties):
-        return tr("List the rooms, with their areas" if properties.kind == "ROOMS" else "List the doors and windows, with sizes and areas")
-
-    def execute(self, context):
-        return context.window_manager.invoke_popup(self, width=620)
-
-    def draw(self, context):
-        tool = views.bonsai_tool()
-        if tool is None:
-            return
-        (self.rooms if self.kind == "ROOMS" else self.openings)(tool)
-        if self.kind == "ROOMS":
-            draw_state(self.layout.row(), context)
-
-    def row(self, column, cells, widths, active=True):
-        line = column.row()
-        line.active = active
-        for cell, width in zip(cells, widths):
-            part = line.row()
-            part.ui_units_x = width
-            part.alignment = "LEFT" if width > 6 else "RIGHT"
-            part.label(text=cell, translate=False)
-
-    def openings(self, tool):
-        widths = 13, 5, 4, 4, 4, 5
-        for ifc_class, name in (("IfcDoor", "Doors"), ("IfcWindow", "Windows")):
-            rows, unsized = openings(tool.Ifc.get(), ifc_class)
-            box = self.layout.box().column()
-            box.label(text=tr(name), icon="MESH_PLANE", translate=False)
-            self.row(box, [tr(t) for t in ("Type", "Quantity", "Width", "Height", "Area", "Total Area")], widths, active=False)
-            for name, width, height, count in rows[:40]:
-                area = width * height
-                self.row(box, (name, str(count), number(width), number(height), number(area), number(area * count) + " m²"), widths)
-            self.row(box, (tr("Total"), str(sum(r[3] for r in rows)), "", "", "", number(sum(r[1] * r[2] * r[3] for r in rows)) + " m²"), widths)
-            if unsized:
-                box.label(text=tr("Not counted, because they have no width and height: {}").format(unsized), icon="INFO", translate=False)
-
-    def rooms(self, tool):
-        widths = 11, 7, 5, 5, 5
-        box, total = self.layout.box().column(), 0
-        self.row(box, [tr(t) for t in ("Room", "Level", "Area", "Perimeter", "Volume")], widths, active=False)
-        storeys = views.Storeys(tool)
-        for key, rooms in views.rooms_by_storey(tool).items():
-            for room in rooms:
-                values = quantities_of(room)
-                total += values.get("Area", 0)
-                self.row(box, (views.label(room), views.label(storeys.entities[key]) if key in storeys.entities else "-",
-                               *(in_words(c, values[c]) if c in values else "-" for c in ("Area", "Perimeter", "Volume"))), widths)
-        self.row(box, (tr("Total"), "", in_words("Area", total), "", ""), widths)
-
-
 def harmless(text):
     """A spreadsheet program would run a cell that starts with one of these as a formula."""
     text = " ".join(str(text).split())
@@ -330,7 +294,7 @@ def write_spreadsheet(ifc, path):
     comma = language() != "EN"
     with open(path, "w", newline="", encoding="utf-8-sig") as file:
         table = csv.writer(file, delimiter=";" if comma else ",")
-        table.writerow([tr(t) for t in ("Category", "Type", "Name", "Level")] + [f"{tr(c)} ({'m²' if c == 'Area' else 'm³' if c == 'Volume' else 'm'})" for c in COLUMNS])
+        table.writerow([tr(t) for t in ("Category", "Mark", "Type", "Name", "Level")] + [f"{tr(c)} ({'m²' if c == 'Area' else 'm³' if c == 'Volume' else 'm'})" for c in COLUMNS])
         rows = []
         for element in ifc.by_type("IfcElement") + ifc.by_type("IfcSpace"):
             values = quantities_of(element) if not element.is_a("IfcFeatureElement") else None
@@ -338,7 +302,7 @@ def write_spreadsheet(ifc, path):
                 continue
             place = util.get_aggregate(element) if element.is_a("IfcSpace") else util.get_container(element)
             kind = util.get_type(element)
-            words = tr(class_name(element.is_a())), (kind.Name if kind else "") or "", element.LongName if element.is_a("IfcSpace") and element.LongName else element.Name or "", views.label(place) if place else ""
+            words = tr(class_name(element.is_a())), mark_of(element), (kind.Name if kind else "") or "", element.LongName if element.is_a("IfcSpace") and element.LongName else element.Name or "", views.label(place) if place else ""
             rows.append([harmless(w) for w in words] + [number(values[c], 3) if c in values else "" for c in COLUMNS])
         table.writerows(sorted(rows))
     return len(rows)
@@ -386,4 +350,4 @@ def draw_state(row, context):
         row.operator("arqrev.quantities", text=tr(text), icon=icon, translate=False)
 
 
-CLASSES = (ARQREV_OT_quantities, ARQREV_OT_schedule, ARQREV_OT_spreadsheet)
+CLASSES = (ARQREV_OT_quantities, ARQREV_OT_spreadsheet)
