@@ -22,7 +22,7 @@ Necesita Blender 5.1 o posterior, con Bonsai instalado.
 https://raw.githubusercontent.com/danielcarli/ArqBoom-Extensions/main/index.json
 ```
 
-**Desde el archivo:** descargue [`arqboom_rev_mode-1.2.0.zip`](dist/arqboom_rev_mode-1.2.0.zip) (**Download raw file**), no lo descomprima y arrástrelo a la ventana de Blender. Desinstale esa copia antes de pasar a la dirección de arriba, porque dos copias entran en conflicto.
+**Desde el archivo:** descargue [`arqboom_rev_mode-1.3.0.zip`](dist/arqboom_rev_mode-1.3.0.zip) (**Download raw file**), no lo descomprima y arrástrelo a la ventana de Blender. Desinstale esa copia antes de pasar a la dirección de arriba, porque dos copias entran en conflicto.
 
 ## Usar
 
@@ -43,6 +43,14 @@ Las plantas del navegador son formas de mirar el modelo. **Duplicar planta**, en
 
 Haga clic derecho en una planta suya, una sección o un alzado del navegador para **Duplicar**, **Duplicar con detalles** (lleva también las cotas y los textos), **Cambiar nombre** o **Borrar**. Son dibujos de Bonsai, guardados en el archivo IFC.
 
+### Familias
+
+![Las sillas de una casa, seleccionadas en la lista de familias](docs/families.png)
+
+**Familias**, en la parte superior del navegador de proyecto, muestra todas las piezas del proyecto por categoría y tipo, con búsqueda. Un clic selecciona todas las piezas iguales en la vista abierta. El **+** coloca otra.
+
+El lápiz, o **Editar tipo** en las propiedades, abre lo que todas las piezas de un tipo tienen en común: el nombre, las capas de un muro o losa, o el ancho y la altura de una puerta o ventana hecha en Bonsai. La ventana dice cuántas piezas van a cambiar y también puede crear un tipo nuevo. Las piezas sin tipo aparecen por su nombre y se cambian una a una.
+
 ### Isométricas de las habitaciones
 
 ![La vista isométrica de una cocina](docs/isometric.png)
@@ -58,6 +66,7 @@ El área de una puerta o ventana es su ancho por su altura nominales. Las piezas
 ## Límites
 
 - Todavía no hay atajos de dos letras.
+- Las puertas y ventanas que vinieron de otro programa como forma fija no cambian de tamaño.
 - La cota pertenece a la planta, pero no acompaña a un muro que se mueve.
 - En proyectos IFC2X3, Bonsai no puede crear puertas, ventanas, columnas, vigas ni cubiertas nuevas. El complemento avisa en vez de intentarlo.
 - El gris de los muros cortados aparece solo en la pantalla, no en los planos para imprimir.
@@ -75,7 +84,7 @@ python tests/test_security.py            # imports, files, network, permissions,
 # the next two need a Python with ifcopenshell and numpy
 python tests/make_sample.py sample.ifc
 python tests/make_hostile.py sample.ifc hostile.ifc
-# scenarios: safety, hostile, unplug, drawing, drawings, performance
+# scenarios: safety, hostile, unplug, drawing, drawings, families, performance
 blender --enable-event-simulate -P tests/in_blender.py -- safety sample.ifc
 ```
 

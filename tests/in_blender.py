@@ -5,8 +5,8 @@
     blender --enable-event-simulate -P tests/in_blender.py -- SCENARIO PROJECT.ifc
 
 Scenarios: safety (looking changes nothing, undo, other projects, tabs closed), hostile (a damaged file), unplug (turned off in the
-middle of a command), drawing (many elements placed in a hurry), drawings (saved plans) and performance. The last line is PASSED or
-FAILED. The IFC file is not saved.
+middle of a command), drawing (many elements placed in a hurry), drawings (saved plans), families (types) and
+performance. The last line is PASSED or FAILED. The IFC file is not saved.
 """
 import faulthandler
 import hashlib
@@ -107,7 +107,7 @@ def all_views():
 
 def expand():
     state = bpy.context.window_manager.arqrev
-    for name in ("show_elevations", "show_rooms", "show_drawings", "show_types"):
+    for name in ("show_elevations", "show_rooms", "show_drawings"):
         setattr(state, name, True)
     return state
 
@@ -568,6 +568,110 @@ def rename_refused(number, name):
     return execute_refused("arqrev.rename_drawing", drawing_id=number, name=name)
 
 
+def families():
+    """Types found in the browser, and changed for all their pieces at once."""
+    import ifcopenshell.util.element as util
+
+    module = rev.families
+    errors()
+    yield from enter()
+    state = expand()
+    state.browser = "FAMILIES"
+    ifc = tool().Ifc.get()
+    rows = [(kind, row) for _, kind, rows in module.groups(tool()) for row in rows]
+    pieces = [e for e in ifc.by_type("IfcElement") if not e.is_a("IfcFeatureElement") and not e.is_a("IfcGeographicElement")]
+    check(sorted(i for _, row in rows for i in row[2]) == sorted(e.id() for e in pieces), f"every piece is listed once: {len(pieces)} in {len(rows)} rows")
+    names = {"Chair 12": "Chair", "Door 0.80 x 2.10": "Door 0.80 x 2.10", "Pipe DN 50": "Pipe DN 50", "Window:4711": "Window", "7": "7", "": ""}
+    check({n: module.without_number(n) for n in names} == names, "numbered pieces are put together, and measures stay in the name")
+    state.kinds = "|".join({kind for kind, _ in rows})
+    yield 0.5
+    state.search = "wall"
+    yield 0.5
+    state.search = "[(\\"
+    yield 0.5
+    state.search = ""
+    check(not errors(), "drawn with all branches open, and with a search")
+
+    kind, row = max(rows, key=lambda r: len(r[1][2]))
+    before = contents()
+    run("arqrev.show_view", view="PROJECT")
+    run("arqrev.select_family", kind=kind, row=str(row[0] or row[1]))
+    check(0 < len(bpy.context.selected_objects) <= len(row[2]) and contents() == before, f"selecting {row[1]} selects its {len(row[2])} pieces, and changes nothing")
+
+    def layers_of(t):
+        made = util.get_material(t)
+        return list(made.MaterialLayers) if made and made.is_a("IfcMaterialLayerSet") else []
+
+    def given(t, factor):
+        scale = quantities.length_scale(ifc)
+        return [{"name": "", "layer": l.id(), "material": str(l.Material.id()) if l.Material else "", "thickness": l.LayerThickness * scale * factor} for l in layers_of(t)]
+
+    def total(t):
+        return sum(l.LayerThickness for l in layers_of(t))
+
+    def depths(t):
+        return sorted(round(min(tool().Ifc.get_object(e).dimensions[:2]), 4) for e in util.get_types(t))
+
+    def undone(before, text):
+        run("arqrev.command", command="undo")
+        yield 0.5
+        check(contents() == before and not errors(), f"undone in one step: {text}")
+
+    walls = [t for t in ifc.by_type("IfcWallType") if layers_of(t) and util.get_types(t)]
+    if walls:
+        number = max(walls, key=lambda t: len(util.get_types(t))).id()
+        wall_type = ifc.by_id(number)
+        module.materials[:] = [(str(m.id()), m.Name or "-", "") for m in ifc.by_type("IfcMaterial")]
+        name, thickness, was = wall_type.Name or "Wall", total(wall_type), depths(wall_type)
+        before = contents()
+        execute("arqrev.edit_type", type_id=number, name=name, layers=given(wall_type, 1.5))
+        yield 0.5
+        check(abs(total(ifc.by_id(number)) - thickness * 1.5) < 1e-6, "a thicker layer is written in the type")
+        check(all(b > a for a, b in zip(was, depths(ifc.by_id(number)))), f"and all its {len(was)} walls get thicker")
+        yield from undone(before, "thickness")
+        check(depths(ifc.by_id(number)) == was, "      and the walls are thin again")
+        before = contents()
+        execute("arqrev.edit_type", type_id=number, name="Renamed", layers=given(ifc.by_id(number), 1))
+        yield 0.3
+        check(ifc.by_id(number).Name == "Renamed" and total(ifc.by_id(number)) == thickness, "renamed, with nothing else changed")
+        yield from undone(before, "rename")
+        types = {t.id() for t in ifc.by_type("IfcWallType")}
+        before = contents()
+        execute("arqrev.edit_type", type_id=number, name="Copied", copy=True, layers=given(ifc.by_id(number), 2))
+        yield 0.3
+        new = [t for t in ifc.by_type("IfcWallType") if t.id() not in types]
+        check([t.Name for t in new] == ["Copied"] and abs(total(new[0]) - 2 * thickness) < 1e-6, "copied, with other measures")
+        check(total(ifc.by_id(number)) == thickness and depths(ifc.by_id(number)) == was, "and the first type and its walls stay as they were")
+        yield from undone(before, "copy")
+        before = contents()
+        for text, values in (("no name", {"name": "  "}), ("no thickness", {"name": "X", "layers": given(ifc.by_id(number), 0)}),
+                             ("a piece instead of a type", {"name": "X", "type_id": pieces[0].id()}), ("something that does not exist", {"name": "X", "type_id": 99999999})):
+            check(execute("arqrev.edit_type", **{"type_id": number, **values}) == {"CANCELLED"} and contents() == before, f"refused: {text}")
+    if ifc.schema != "IFC2X3" and not any(util.get_pset(t, "BBIM_Door") for t in ifc.by_type("IfcDoorType")):
+        rev.commands.with_elevation_context(ifc)
+        with bpy.context.temp_override(**views.view_context(window())):
+            known = {t.id() for t in ifc.by_type("IfcDoorType")}
+            bpy.ops.bim.add_default_type("EXEC_DEFAULT", True, ifc_element_type="IfcDoorType")
+            made = next(t for t in ifc.by_type("IfcDoorType") if t.id() not in known)
+            for _ in range(2):
+                bpy.ops.bim.add_occurrence("EXEC_DEFAULT", True, relating_type_id=made.id())
+        yield 2
+    doors = [t for t in ifc.by_type("IfcDoorType" if ifc.schema != "IFC2X3" else "IfcDoorStyle") if util.get_pset(t, "BBIM_Door") and util.get_types(t)]
+    if doors:
+        number = doors[0].id()
+
+        def widths():
+            return [round(max(tool().Ifc.get_object(e).dimensions[:2]), 3) for e in util.get_types(ifc.by_id(number))]
+
+        before, was = contents(), widths()
+        execute("arqrev.edit_type", type_id=number, name=doors[0].Name or "Door", width=1.5, height=2.1)
+        yield 0.5
+        check(all(b > a for a, b in zip(was, widths())), f"a wider door type makes its doors wider: {was[:3]} {widths()[:3]}")
+        yield from undone(before, "door")
+    print(f"      tried: {len(walls)} wall types, {len(doors)} door types")
+    state.browser = "VIEWS"
+
+
 def performance():
     elements = len(tool().Ifc.get().by_type("IfcElement"))
     limits = []
@@ -625,6 +729,17 @@ def performance():
         for name, times in drawn.items():
             middle = sorted(times)[len(times) // 2]
             check(middle < 0.05, f"draw {name}, {'wall' if chosen else 'saved plan'}: {middle * 1000:.1f} ms (limit 50 ms)")
+    state.browser, state.kinds = "FAMILIES", "|".join(kind for _, kind, _ in rev.families.groups(tool()))
+    drawn["ARQREV_PT_browser"].clear()
+    for _ in range(10):
+        for area in window().screen.areas:
+            area.tag_redraw()
+        yield 0.1
+    middle = sorted(drawn["ARQREV_PT_browser"])[5]
+    check(middle < 0.05, f"draw the families, all open: {middle * 1000:.1f} ms (limit 50 ms)")
+    rev.families.cache["state"] = None
+    measure("read the families again after a change", 0.5, lambda: rev.families.groups(tool()), 1)
+    state.browser = "VIEWS"
     measure("check whether the quantities are out of date", 1.0, lambda: quantities.fingerprint(tool().Ifc.get()), 2)
     measure("calculate the quantities", 60, lambda: run("arqrev.quantities"), 1)
     yield 1
@@ -635,7 +750,7 @@ def main():
     bpy.context.preferences.view.show_splash = False
     bpy.ops.bim.load_project(filepath=path)
     yield 2
-    yield from {"safety": safety, "hostile": hostile, "unplug": unplug, "drawing": drawing, "drawings": drawings, "performance": performance}[scenario]()
+    yield from {"safety": safety, "hostile": hostile, "unplug": unplug, "drawing": drawing, "drawings": drawings, "families": families, "performance": performance}[scenario]()
 
 
 steps = main()

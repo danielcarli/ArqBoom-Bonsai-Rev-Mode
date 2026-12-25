@@ -259,7 +259,7 @@ def show(window, kind, argument, cut_height, corner=None):
         targets = [o for o in visible if storeys.of(o) == storey] if storey else visible
         if storey and targets:
             isolate(targets, layer)
-        view.view_perspective = "ORTHO" if kind in ("PLAN", "ELEVATION") else "PERSP"
+        view.view_perspective = "PERSP" if kind not in ("PLAN", "ELEVATION") and bpy.context.window_manager.arqrev.perspective else "ORTHO"
         angles = ELEVATIONS[argument] if kind == "ELEVATION" else ANGLES[kind]
         view.view_rotation = Euler([radians(a) for a in angles]).to_quaternion()
         view.lock_rotation = kind == "PLAN"

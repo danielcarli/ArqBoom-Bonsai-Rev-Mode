@@ -22,7 +22,7 @@ You need Blender 5.1 or later, with Bonsai installed.
 https://raw.githubusercontent.com/danielcarli/ArqBoom-Extensions/main/index.json
 ```
 
-**From a file:** download [`arqboom_rev_mode-1.2.0.zip`](dist/arqboom_rev_mode-1.2.0.zip) (**Download raw file**), do not unzip it, and drag it into the Blender window. Uninstall this copy before you switch to the address above, because two copies of an add-on clash.
+**From a file:** download [`arqboom_rev_mode-1.3.0.zip`](dist/arqboom_rev_mode-1.3.0.zip) (**Download raw file**), do not unzip it, and drag it into the Blender window. Uninstall this copy before you switch to the address above, because two copies of an add-on clash.
 
 ## Use
 
@@ -43,6 +43,14 @@ The plans in the browser are ways to look at the model. **Duplicate Plan**, in t
 
 Right-click a plan of yours, a section or an elevation in the browser to **Duplicate**, **Duplicate with Detailing** (takes the dimensions and texts along), **Rename** or **Delete** it. They are drawings of Bonsai, kept in the IFC file.
 
+### Families
+
+![The chairs of a house, selected from the list of families](docs/families.png)
+
+**Families**, at the top of the project browser, lists every piece of the project by kind and type, with a search. A click selects all the pieces alike in the open view. The **+** places another one.
+
+The pencil, or **Edit Type** in the properties, opens what all the pieces of a type have in common: its name, the layers of a wall or slab, or the width and height of a door or window made in Bonsai. The window says how many pieces will change, and can make a new type instead. Pieces without a type are listed by name and changed one by one.
+
 ### Room isometrics
 
 ![The isometric view of a kitchen](docs/isometric.png)
@@ -58,6 +66,7 @@ The area of a door or window is its nominal width times its height. Pieces witho
 ## Limits
 
 - No two-letter shortcuts yet.
+- Doors and windows that came from another program as fixed shapes cannot change size.
 - A dimension belongs to its plan, but does not follow a wall that moves.
 - In IFC2X3 projects Bonsai cannot create new doors, windows, columns, beams and roofs. The add-on says so instead of trying.
 - The grey of the cut walls is only on the screen, not in printable drawings.
@@ -75,7 +84,7 @@ python tests/test_security.py            # imports, files, network, permissions,
 # the next two need a Python with ifcopenshell and numpy
 python tests/make_sample.py sample.ifc
 python tests/make_hostile.py sample.ifc hostile.ifc
-# scenarios: safety, hostile, unplug, drawing, drawings, performance
+# scenarios: safety, hostile, unplug, drawing, drawings, families, performance
 blender --enable-event-simulate -P tests/in_blender.py -- safety sample.ifc
 ```
 

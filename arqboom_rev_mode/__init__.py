@@ -9,10 +9,10 @@ from time import time
 import bpy
 from bpy.app.handlers import persistent
 
-from . import annotate, commands, drawings, palettes, poche, quantities, ribbon, tab, views
+from . import annotate, commands, drawings, families, palettes, poche, quantities, ribbon, tab, views
 from .i18n import tr
 
-MODULES = (commands, drawings, annotate, quantities, ribbon, palettes, tab)
+MODULES = (commands, drawings, annotate, quantities, families, ribbon, palettes, tab)
 known_objects = set()
 hidden_panels = []                # Blender's own panels of the Tool tab, changed so as not to show in our palettes
 
@@ -26,6 +26,14 @@ def update_tab(self, context):
     """A click on a tab brings the buttons back when the ribbon is collapsed."""
     if tab.collapsed() and context.workspace and context.workspace.get(views.MARK):
         tab.set_collapsed(context.window, False)
+
+
+def update_perspective(self, context):
+    override = views.view_context(context.window)
+    kind, _ = views.current(context.workspace)
+    if override and context.workspace.get(views.MARK) and kind in views.ANGLES and kind != "PLAN":
+        override["space_data"].region_3d.view_perspective = "PERSP" if self.perspective else "ORTHO"
+        override["area"].tag_redraw()
 
 
 def redraw(self=None, context=None):
@@ -51,7 +59,11 @@ class ARQREV_PG_state(bpy.types.PropertyGroup):
     show_rooms: bpy.props.BoolProperty(name="Rooms", default=False)
     show_categories: bpy.props.BoolProperty(name="Visible Categories", default=True)
     show_drawings: bpy.props.BoolProperty(name="Drawings", default=False)
-    show_types: bpy.props.BoolProperty(name="Types", default=False)
+    search: bpy.props.StringProperty(name="Search", options={"TEXTEDIT_UPDATE"})
+    browser: bpy.props.EnumProperty(items=[("VIEWS", "Views", ""), ("FAMILIES", "Families", "")])
+    perspective: bpy.props.BoolProperty(name="Perspective", default=False, update=update_perspective)
+    kinds: bpy.props.StringProperty(default="Wall|Door")   # open branches of the families
+    family: bpy.props.StringProperty()             # the last one selected in the browser
     # fields of the properties palette, and the values last read from the project
     signature: bpy.props.StringProperty()
     editable: bpy.props.StringProperty()

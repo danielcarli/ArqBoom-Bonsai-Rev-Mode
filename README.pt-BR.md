@@ -24,7 +24,7 @@ https://raw.githubusercontent.com/danielcarli/ArqBoom-Extensions/main/index.json
 
 **Pelo arquivo:**
 
-1. Baixe o arquivo [`arqboom_rev_mode-1.2.0.zip`](dist/arqboom_rev_mode-1.2.0.zip) (botão **Download raw file**). Não descompacte.
+1. Baixe o arquivo [`arqboom_rev_mode-1.3.0.zip`](dist/arqboom_rev_mode-1.3.0.zip) (botão **Download raw file**). Não descompacte.
 2. Arraste o zip para dentro da janela do Blender e confirme.
 
 Desinstale essa cópia antes de passar para o endereço acima, porque duas cópias entram em conflito.
@@ -48,6 +48,14 @@ As plantas do navegador são formas de olhar o modelo. **Duplicar planta**, nas 
 
 Clique com o botão direito em uma planta sua, um corte ou uma elevação no navegador para **Duplicar**, **Duplicar com detalhamento** (leva junto as cotas e os textos), **Renomear** ou **Apagar**. São desenhos do Bonsai, guardados no arquivo IFC.
 
+### Famílias
+
+![As cadeiras de uma casa, selecionadas na lista de famílias](docs/families.png)
+
+**Famílias**, no alto do navegador de projeto, lista todas as peças do projeto por categoria e tipo, com busca. Um clique seleciona todas as peças iguais na vista aberta. O **+** coloca mais uma.
+
+O lápis, ou **Editar tipo** nas propriedades, abre o que todas as peças de um tipo têm em comum: o nome, as camadas de uma parede ou laje, ou a largura e a altura de uma porta ou janela feita no Bonsai. A janela diz quantas peças vão mudar e também pode criar um tipo novo. Peças sem tipo aparecem pelo nome e são mudadas uma a uma.
+
 ### Isométricas dos ambientes
 
 ![A vista isométrica de uma cozinha](docs/isometric.png)
@@ -63,6 +71,7 @@ A área de portas e janelas é a largura vezes a altura que estão no cadastro d
 ## Limites
 
 - Ainda não há atalhos de duas letras.
+- Portas e janelas que vieram de outro programa como forma fixa não mudam de tamanho.
 - A cota pertence à planta, mas não acompanha uma parede que muda de lugar.
 - Em projetos IFC2X3, o Bonsai não cria portas, janelas, pilares, vigas e telhados novos. O complemento avisa em vez de tentar.
 - O cinza das paredes cortadas aparece só na tela, não nos desenhos para imprimir.

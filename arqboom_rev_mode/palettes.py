@@ -3,7 +3,7 @@
 """The two palettes at the left: Properties, above, and Project Browser, below."""
 import bpy
 
-from . import drawings, isometric, quantities, views
+from . import drawings, families, isometric, quantities, views
 from .commands import ArqRevOperator, Refusal, class_name
 from .i18n import tr
 
@@ -308,6 +308,8 @@ class ARQREV_PT_properties(Palette, bpy.types.Panel):
         if kind == "PLAN":
             self.field(column, state, "cut_height", "Cut Height")
             drawings.draw_plan_actions(self.layout.column(align=True), argument)
+        elif kind in ("PROJECT", "FLOOR", "ROOM"):
+            self.field(column, state, "perspective", "Perspective")
         if drawing is not None:
             self.draw_drawing(context, column, drawing)
         if kind in ("ROOM", "ISOMETRIC") and isometric.viewer():
@@ -357,6 +359,17 @@ class ARQREV_PT_properties(Palette, bpy.types.Panel):
         present = util.get_type(element)
         if present:
             layout.menu("ARQREV_MT_types", text=present.Name or "-", translate=False)
+            row = layout.row()
+            row.scale_y = 1.1
+            row.operator("arqrev.edit_type", text=families.with_count("Edit Type", len(util.get_types(present))), icon="GREASEPENCIL",
+                         translate=False).type_id = present.id()
+            note = layout.row()
+            note.active = False
+            note.label(text=tr("Below: only this piece"), translate=False)
+        else:
+            note = layout.row()
+            note.active = False
+            note.label(text=tr("Without a type: it stands alone"), icon="INFO", translate=False)
         editable = [n for n in state.editable.split(",") if n]
 
         column = self.section("Constraints")
@@ -432,6 +445,13 @@ class ARQREV_PT_browser(Palette, bpy.types.Panel):
         self.present = context.workspace.get(views.VIEW) or "PROJECT"
         self.rooms = None                         # read once for both lists of rooms, and only if one of them is open
         self.state = context.window_manager.arqrev
+        tabs = layout.row(align=True)
+        tabs.scale_y = 1.1
+        for name, text in (("VIEWS", "Views"), ("FAMILIES", "Families")):
+            tabs.prop_enum(self.state, "browser", name, text=tr(text), translate=False)
+        if self.state.browser == "FAMILIES":
+            families.draw_browser(self, layout.column(align=True), tool)
+            return
         ifc = tool.Ifc.get()
         storeys = views.Storeys(tool)
         tree = layout.column(align=True)
@@ -462,20 +482,6 @@ class ARQREV_PT_browser(Palette, bpy.types.Panel):
                 self.drawing_leaf(tree, drawing, "GREASEPENCIL", 2)
             if not others:
                 self.note(tree, "None yet: use the Annotate tab")
-        if self.branch(tree, "show_types", "Types"):
-            groups = {}
-            for t in ifc.by_type("IfcElementType"):
-                groups.setdefault(t.is_a(), []).append(t)
-            for ifc_class, types in sorted(groups.items(), key=lambda g: tr(class_name(g[0]))):
-                row = self.indent(tree, 2)
-                row.active = False
-                row.label(text=tr(class_name(ifc_class)), translate=False)
-                for t in sorted(types, key=lambda t: t.Name or ""):
-                    row = self.indent(tree, 3)
-                    row.operator("arqrev.place_type", text=t.Name or "-", icon="ADD", emboss=False, translate=False).type_id = t.id()
-            if not groups:
-                self.note(tree, "None yet: use Edit Types, in the ribbon")
-
     def room_leaves(self, tree, tool, levels, kind, icon, steps=2):
         """The rooms of each storey, each one opening its view of this kind."""
         if self.rooms is None:
