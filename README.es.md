@@ -2,10 +2,66 @@
 
 *[English](README.md) · [Português](README.pt-BR.md)*
 
-Complemento para [Blender](https://www.blender.org/) con [Bonsai](https://bonsaibim.org/). Añade una pestaña con cinta de botones, propiedades y navegador de proyecto, y plantas con fondo claro. Bonsai sigue haciendo el dibujo y la edición, en el mismo archivo IFC.
+Complemento para [Blender](https://www.blender.org/) con [Bonsai](https://bonsaibim.org/). Añade una pestaña de trabajo con la organización que los arquitectos ya conocen de otros programas BIM: cinta de botones arriba, propiedades y navegador de proyectos a la izquierda, y plantas con fondo claro y muros cortados en gris oscuro.
 
-**Instalar.** Necesita Blender 5.1 o posterior con Bonsai. Para recibir actualizaciones, añada `https://raw.githubusercontent.com/danielcarli/ArqBoom-Extensions/main/index.json` en **Edit > Preferences > Get Extensions > Repositories > + > Add Remote Repository**, busque "ArqBoom" y haga clic en **Install**. También puede instalar desde el archivo: descargue [`arqboom_rev_mode-1.0.0.zip`](dist/arqboom_rev_mode-1.0.0.zip) (**Download raw file**), no lo descomprima y arrástrelo a la ventana de Blender.
+![Una planta en 3D, con las cantidades desactualizadas](docs/floor.png)
 
-**Usar.** Abra un proyecto en **File > Open IFC Project** y haga clic en **Modo Rev**, arriba de la vista 3D. Elija una vista en el navegador y use la cinta: la parte inferior de la ventana dice qué hacer, y **Esc** termina. El botón de cantidades se pone rojo cuando algo cambia después del cálculo.
+Bonsai sigue haciendo el dibujo y la edición. El proyecto es el mismo archivo IFC, con o sin el Modo Rev.
 
-**Licencia.** [GPL-3.0-or-later](LICENSE). Proyecto independiente, sin relación con Bonsai, IfcOpenShell, la Blender Foundation ni Autodesk.
+## Instalar
+
+Necesita Blender 5.1 o posterior, con Bonsai instalado.
+
+**Con actualizaciones desde Blender (recomendado):**
+
+1. En **Edit > Preferences > Get Extensions > Repositories**, haga clic en **+ > Add Remote Repository**.
+2. Pegue la dirección de abajo y marque **Check for Updates on Startup**.
+3. Busque "ArqBoom" y haga clic en **Install**.
+
+```
+https://raw.githubusercontent.com/danielcarli/ArqBoom-Extensions/main/index.json
+```
+
+**Desde el archivo:** descargue [`arqboom_rev_mode-1.0.0.zip`](dist/arqboom_rev_mode-1.0.0.zip) (**Download raw file**), no lo descomprima y arrástrelo a la ventana de Blender. Desinstale esa copia antes de pasar a la dirección de arriba, porque dos copias entran en conflicto.
+
+## Usar
+
+1. Abra el proyecto en **File > Open IFC Project**.
+2. Arriba de la vista 3D, haga clic en **Modo Rev**.
+3. En el navegador, a la izquierda, haga clic en una planta, un piso en 3D, un alzado o un ambiente.
+4. Use los botones de la cinta. La parte inferior de la ventana dice dónde hacer clic en cada paso, y **Esc** termina.
+
+Para volver al Blender de siempre, haga clic en **Salir del Modo Rev**. El idioma (español, inglés o portugués) se elige en el botón de al lado.
+
+### Cantidades
+
+El botón de arriba calcula áreas, volúmenes y medidas de todo el proyecto y los guarda en el IFC. Si algo cambia después, se pone rojo y avisa que los números están desactualizados. La pestaña **Cantidades** muestra las tablas de puertas, ventanas y ambientes y guarda una planilla.
+
+El área de una puerta o ventana es su ancho por su altura nominales. Las piezas sin esas medidas quedan fuera, y la tabla dice cuántas son.
+
+## Límites
+
+- Todavía no hay atajos de dos letras.
+- En proyectos IFC2X3, Bonsai no puede crear puertas, ventanas, columnas, vigas ni cubiertas nuevas. El complemento avisa en vez de intentarlo.
+- El gris de los muros cortados aparece solo en la pantalla, no en los planos para imprimir.
+- Un archivo con ambientes que forman parte uno del otro, en círculo, bloquea el propio Bonsai al abrirlo.
+- Probado en Blender 5.3.1 con Bonsai 0.9.0, en Linux.
+
+## Pruebas
+
+Con Bonsai y el complemento instalados:
+
+```sh
+blender -b --command extension build --source-dir arqboom_rev_mode --output-dir dist
+python tests/check_strings.py            # every text has its translations
+python tests/test_security.py            # imports, files, network, permissions, contents of the zip
+# the next two need a Python with ifcopenshell and numpy
+python tests/make_sample.py sample.ifc
+python tests/make_hostile.py sample.ifc hostile.ifc
+# scenarios: safety, hostile, unplug, drawing, performance
+blender --enable-event-simulate -P tests/in_blender.py -- safety sample.ifc
+```
+
+## Licencia
+
+[GPL-3.0-or-later](LICENSE), la misma de Bonsai. Proyecto independiente, sin relación con Bonsai, IfcOpenShell, la Blender Foundation ni Autodesk.
