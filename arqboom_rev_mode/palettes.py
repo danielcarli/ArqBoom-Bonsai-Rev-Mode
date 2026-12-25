@@ -3,7 +3,7 @@
 """The two palettes at the left: Properties, above, and Project Browser, below."""
 import bpy
 
-from . import quantities, views
+from . import isometric, quantities, views
 from .commands import ArqRevOperator, Refusal, class_name
 from .i18n import tr
 
@@ -196,9 +196,14 @@ class ARQREV_OT_show_view(bpy.types.Operator):
     bl_options = {"INTERNAL"}
 
     view: bpy.props.StringProperty(options={"HIDDEN", "SKIP_SAVE"})
+    turn: bpy.props.BoolProperty(options={"HIDDEN", "SKIP_SAVE"})
 
     @classmethod
     def description(cls, context, properties):
+        if properties.turn:
+            return tr("See the room from the next corner")
+        if properties.view.startswith("ISOMETRIC"):
+            return tr("Isometric view of this room, without the ceiling and the two walls in front")
         return tr("Open this view")
 
     @classmethod
@@ -207,8 +212,10 @@ class ARQREV_OT_show_view(bpy.types.Operator):
 
     def execute(self, context):
         kind, _, argument = self.view.partition(":")
-        if not views.show(context.window, kind, argument, context.window_manager.arqrev.cut_height):
-            self.report({"WARNING"}, tr("This view cannot be opened"))
+        corner = context.workspace.get(isometric.TURN) if self.turn else None
+        corner = None if corner is None else (corner + 1) % 4
+        if not views.show(context.window, kind, argument, context.window_manager.arqrev.cut_height, corner):
+            self.report({"WARNING"}, tr("This room has no isometric view: check its volume in the project" if kind == "ISOMETRIC" else "This view cannot be opened"))
             return {"CANCELLED"}
         return {"FINISHED"}
 
@@ -298,6 +305,15 @@ class ARQREV_PT_properties(Palette, bpy.types.Panel):
                 self.line(column, "Level", length_text(context, heights[storey]))
         if kind == "PLAN":
             self.field(column, state, "cut_height", "Cut Height")
+        if kind in ("ROOM", "ISOMETRIC") and isometric.viewer():
+            row = self.layout.row(align=True)
+            row.scale_y = 1.2
+            if kind == "ROOM":
+                row.operator("arqrev.show_view", text=tr("Isometric View"), icon="CUBE", translate=False).view = f"ISOMETRIC:{argument}"
+            else:
+                button = row.operator("arqrev.show_view", text=tr("Turn"), icon="FILE_REFRESH", translate=False)
+                button.view, button.turn = f"ISOMETRIC:{argument}", True
+                row.operator("arqrev.show_view", text=tr("Back to Room"), icon="LOOP_BACK", translate=False).view = f"ROOM:{argument}"
         self.layout.label(text=tr("Click an element to see its properties"), icon="INFO", translate=False)
 
     def draw_element(self, context, obj, element):
@@ -353,7 +369,7 @@ class ARQREV_PT_properties(Palette, bpy.types.Panel):
                 column.label(text=name, icon="MATERIAL", translate=False)
 
 
-KIND_NAMES = {"PROJECT": "Whole Project", "PLAN": "Floor Plan", "FLOOR": "3D View", "ROOM": "Room", "ELEVATION": "Elevation", "DRAWING": "Drawing"}
+KIND_NAMES = {"PROJECT": "Whole Project", "PLAN": "Floor Plan", "FLOOR": "3D View", "ROOM": "Room", "ISOMETRIC": "Isometric View", "ELEVATION": "Elevation", "DRAWING": "Drawing"}
 
 
 def length_text(context, value):
@@ -384,6 +400,7 @@ class ARQREV_PT_browser(Palette, bpy.types.Panel):
             row.operator("arqrev.command", text=tr("Open Project"), icon="FILE_FOLDER", translate=False).command = "open"
             return
         self.present = context.workspace.get(views.VIEW) or "PROJECT"
+        self.rooms = None                         # read once for both lists of rooms, and only if one of them is open
         self.state = context.window_manager.arqrev
         ifc = tool.Ifc.get()
         storeys = views.Storeys(tool)
@@ -397,20 +414,16 @@ class ARQREV_PT_browser(Palette, bpy.types.Panel):
             self.leaf(tree, tr("Whole Project"), "PROJECT", "HOME")
             for key, name in levels:
                 self.leaf(tree, name, f"FLOOR:{key}", "VIEW3D")
+            if self.branch(tree, "show_isometrics", "Room Isometrics", 1):
+                if isometric.viewer():
+                    self.room_leaves(tree, tool, levels, "ISOMETRIC", "CUBE", 3)
+                else:
+                    self.note(tree, "Install the ArqBoom 3D Floor Viewer to see them")
         if self.branch(tree, "show_elevations", "Elevations"):
             for side, name in (("NORTH", "North"), ("SOUTH", "South"), ("EAST", "East"), ("WEST", "West")):
                 self.leaf(tree, tr(name), f"ELEVATION:{side}", "TRIA_UP")
         if self.branch(tree, "show_rooms", "Rooms"):
-            rooms = views.rooms_by_storey(tool)
-            for key, name in levels:
-                if key in rooms:
-                    row = self.indent(tree, 2)
-                    row.active = False
-                    row.label(text=name, translate=False)
-                    for room in rooms[key]:
-                        self.leaf(tree, views.label(room), f"ROOM:{room.GlobalId}", "MOD_WIREFRAME", 3)
-            if not rooms:
-                self.note(tree, "None yet: use Room, in the ribbon")
+            self.room_leaves(tree, tool, levels, "ROOM", "MOD_WIREFRAME")
         if self.branch(tree, "show_drawings", "Drawings"):
             drawings = [a for a in ifc.by_type("IfcAnnotation") if a.ObjectType == "DRAWING"]
             for drawing in sorted(drawings, key=lambda d: d.Name or ""):
@@ -434,10 +447,24 @@ class ARQREV_PT_browser(Palette, bpy.types.Panel):
             if not groups:
                 self.note(tree, "None yet: use Edit Types, in the ribbon")
 
-    def branch(self, tree, name, text):
+    def room_leaves(self, tree, tool, levels, kind, icon, steps=2):
+        """The rooms of each storey, each one opening its view of this kind."""
+        if self.rooms is None:
+            self.rooms = views.rooms_by_storey(tool)
+        rooms = self.rooms
+        for key, name in levels:
+            if key in rooms:
+                row = self.indent(tree, steps)
+                row.active = False
+                row.label(text=name, translate=False)
+                for room in rooms[key]:
+                    self.leaf(tree, views.label(room), f"{kind}:{room.GlobalId}", icon, steps + 1)
+        if not rooms:
+            self.note(tree, "None yet: use Room, in the ribbon")
+
+    def branch(self, tree, name, text, steps=0):
         opened = getattr(self.state, name)
-        row = tree.row(align=True)
-        row.alignment = "LEFT"
+        row = self.indent(tree, steps)
         row.prop(self.state, name, text=tr(text), icon="DOWNARROW_HLT" if opened else "RIGHTARROW", emboss=False, translate=False)
         return opened
 

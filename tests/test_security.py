@@ -16,6 +16,7 @@ ROOT = Path(__file__).parent.parent
 ADDON = ROOT / "arqboom_rev_mode"
 ALLOWED = {"bpy", "numpy", "bpy_extras", "mathutils", "gpu", "gpu_extras", "blf", "bonsai", "ifcopenshell", "ifc5d",
            "collections", "contextlib", "csv", "datetime", "hashlib", "locale", "math", "pathlib", "time"}
+ONLY_IN = {("isometric.py", "sys")}               # to find the Floor Viewer, which Blender already loaded
 FORBIDDEN_CALLS = {"eval", "exec", "compile", "__import__", "system", "popen", "unlink", "rmtree", "rmdir",
                    "write_text", "write_bytes", "script_execute", "url_open", "python_file_run", "import_module", "driver_add", "globals"}
 problems = []
@@ -41,7 +42,7 @@ for name, source in sources.items():
             if called == "open" and isinstance(node.func, ast.Name):
                 opens.append(name)
 everything = "\n".join(sources.values())
-check(not {i for i in imports if i[1] not in ALLOWED}, "only imports modules without network or other programs")
+check(not {i for i in imports if i[1] not in ALLOWED and i not in ONLY_IN}, "only imports modules without network or other programs")
 check(not {c for c in calls if c[1] in FORBIDDEN_CALLS}, "never runs text as code, runs programs or deletes files")
 check(opens == ["quantities.py"], "opens a file in one place only: the spreadsheet that the user asks for")
 check(not re.search(r"https?://|ftp://", everything), "has no internet address")

@@ -24,7 +24,7 @@ https://raw.githubusercontent.com/danielcarli/ArqBoom-Extensions/main/index.json
 
 **Pelo arquivo:**
 
-1. Baixe o arquivo [`arqboom_rev_mode-1.0.0.zip`](dist/arqboom_rev_mode-1.0.0.zip) (botão **Download raw file**). Não descompacte.
+1. Baixe o arquivo [`arqboom_rev_mode-1.1.0.zip`](dist/arqboom_rev_mode-1.1.0.zip) (botão **Download raw file**). Não descompacte.
 2. Arraste o zip para dentro da janela do Blender e confirme.
 
 Desinstale essa cópia antes de passar para o endereço acima, porque duas cópias entram em conflito.
@@ -37,6 +37,14 @@ Desinstale essa cópia antes de passar para o endereço acima, porque duas cópi
 4. Use os botões da faixa. O rodapé da janela diz o que clicar em cada passo, e **Esc** termina.
 
 Para voltar ao Blender de sempre, clique em **Sair do Modo Rev**. O idioma (português, espanhol ou inglês) fica no botão ao lado.
+
+O triângulo na ponta direita da faixa esconde os botões e deixa só a linha das abas, para telas pequenas. O mesmo triângulo, ou um clique em uma aba, traz os botões de volta.
+
+### Isométricas dos ambientes
+
+![A vista isométrica de uma cozinha](docs/isometric.png)
+
+Com o [ArqBoom Bonsai 3D Floor Viewer](https://github.com/danielcarli/ArqBoom-Bonsai-3D-Floor-Viewer) 1.2 ou mais novo também instalado, **Vistas 3D > Isométricas dos ambientes** lista os ambientes de cada andar. Um clique abre o ambiente na mesma aba, sem o forro e sem as duas paredes da frente. **Girar**, nas propriedades, mostra o ambiente do canto seguinte.
 
 ### Quantitativos
 

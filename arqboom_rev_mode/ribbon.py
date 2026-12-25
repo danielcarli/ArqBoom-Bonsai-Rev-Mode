@@ -3,38 +3,38 @@
 """The ribbon: tabs across the top of the window, each with groups of large buttons."""
 import bpy
 
-from . import quantities, views
+from . import quantities, tab, views
 from .commands import COMMANDS, allowed, icon_id
 from .i18n import tr
 
-TABS = {
+TABS = {                          # name, and groups of commands
     "ARCHITECTURE": ("Architecture", (
-        ("Build", ("wall", "door", "window", "column", "beam", "floor", "roof")),
-        ("Circulation", ("stair", "railing")),
-        ("Room", ("room",)),
-        ("Component", ("component", "types")),
+        ("wall", "door", "window", "column", "beam", "floor", "roof"),
+        ("stair", "railing"),
+        ("room",),
+        ("component", "types"),
     )),
     "ANNOTATE": ("Annotate", (
-        ("Check", ("measure",)),
-        ("New Drawing", ("plan_drawing", "section_drawing", "elevation_drawing")),
-        ("In the Open Drawing", ("dimension", "text", "leader", "level", "line")),
+        ("measure",),
+        ("plan_drawing", "section_drawing", "elevation_drawing"),
+        ("dimension", "text", "leader", "level", "line"),
     )),
     "MODIFY": ("Modify", (
-        ("Select", ("select",)),
-        ("Edit", ("move", "copy", "rotate", "delete")),
-        ("Walls", ("trim", "extend", "align", "flip")),
-        ("Check", ("measure",)),
+        ("select",),
+        ("move", "copy", "rotate", "delete"),
+        ("trim", "extend", "align", "flip"),
+        ("measure",),
     )),
     "QUANTITIES": ("Quantities", (
-        ("Quantities", ("quantities",)),
-        ("Schedules", ("openings_schedule", "rooms_schedule", "spreadsheet")),
+        ("quantities",),
+        ("openings_schedule", "rooms_schedule", "spreadsheet"),
     )),
     "VIEW": ("View", (
-        ("New Drawing", ("plan_drawing", "section_drawing", "elevation_drawing")),
+        ("plan_drawing", "section_drawing", "elevation_drawing"),
     )),
 }
-ICON_SCALE = 1.9                  # height of the large icons, in buttons
-BUTTON_WIDTH = 4.4
+ICON_SCALE = 1.4                  # height of the large icons, in buttons
+BUTTON_WIDTH = 4
 
 
 TAB_ITEMS = [(key, name, "") for key, (name, _) in TABS.items()]
@@ -68,18 +68,9 @@ def draw_view_options(row, context):
     line = column.row(align=True)
     line.prop(space.shading, "show_xray", text=tr("See Through"), translate=False, toggle=True)
     line.prop(space.overlay, "show_wireframes", text=tr("All Edges"), translate=False, toggle=True)
-    title(column, "Graphics")
     column = row.box().column(align=True)
     column.prop(space, "show_region_header", text=tr("Blender Menus"), translate=False, toggle=True)
     column.prop(space, "show_region_toolbar", text=tr("Bonsai Toolbar"), translate=False, toggle=True)
-    title(column, "Interface")
-
-
-def title(column, text):
-    line = column.row()
-    line.alignment = "CENTER"
-    line.active = False
-    line.label(text=tr(text), translate=False)
 
 
 class ARQREV_PT_ribbon(bpy.types.Panel):
@@ -120,15 +111,17 @@ class ARQREV_PT_ribbon(bpy.types.Panel):
         language.ui_units_x = 5
         language.menu("ARQREV_MT_language", text=tr("Language"), translate=False, icon="WORLD")
         end.operator("arqrev.leave", text=tr("Leave Rev Mode"), translate=False, icon="X")
+        collapsed = tab.collapsed()
+        end.operator("arqrev.collapse", text="", icon="TRIA_DOWN" if collapsed else "TRIA_UP")
+        if collapsed:
+            return
 
         row = layout.row()
         row.alignment = "LEFT"
-        for name, buttons in TABS[state.tab][1]:
-            column = row.box().column(align=True)
-            line = column.row(align=True)
+        for buttons in TABS[state.tab][1]:
+            line = row.box().row(align=True)
             for button in buttons:
                 draw_button(line, button, context)
-            title(column, name)
         if state.tab == "VIEW":
             draw_view_options(row, context)
 

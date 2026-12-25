@@ -1,6 +1,6 @@
 schema_version = "1.0.0"
 id = "arqboom_rev_mode"
-version = "1.0.0"
+version = "1.1.0"
 name = "ArqBoom Bonsai Rev Mode"
 tagline = "Ribbon, properties palette and project browser for Bonsai"
 maintainer = "ArqBoom"

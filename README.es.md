@@ -4,7 +4,7 @@
 
 Complemento para [Blender](https://www.blender.org/) con [Bonsai](https://bonsaibim.org/). Añade una pestaña de trabajo con la organización que los arquitectos ya conocen de otros programas BIM: cinta de botones arriba, propiedades y navegador de proyectos a la izquierda, y plantas con fondo claro y muros cortados en gris oscuro.
 
-![Una planta en 3D, con las cantidades desactualizadas](docs/floor.png)
+![Una planta en 3D](docs/floor.png)
 
 Bonsai sigue haciendo el dibujo y la edición. El proyecto es el mismo archivo IFC, con o sin el Modo Rev.
 
@@ -22,7 +22,7 @@ Necesita Blender 5.1 o posterior, con Bonsai instalado.
 https://raw.githubusercontent.com/danielcarli/ArqBoom-Extensions/main/index.json
 ```
 
-**Desde el archivo:** descargue [`arqboom_rev_mode-1.0.0.zip`](dist/arqboom_rev_mode-1.0.0.zip) (**Download raw file**), no lo descomprima y arrástrelo a la ventana de Blender. Desinstale esa copia antes de pasar a la dirección de arriba, porque dos copias entran en conflicto.
+**Desde el archivo:** descargue [`arqboom_rev_mode-1.1.0.zip`](dist/arqboom_rev_mode-1.1.0.zip) (**Download raw file**), no lo descomprima y arrástrelo a la ventana de Blender. Desinstale esa copia antes de pasar a la dirección de arriba, porque dos copias entran en conflicto.
 
 ## Usar
 
@@ -32,6 +32,14 @@ https://raw.githubusercontent.com/danielcarli/ArqBoom-Extensions/main/index.json
 4. Use los botones de la cinta. La parte inferior de la ventana dice dónde hacer clic en cada paso, y **Esc** termina.
 
 Para volver al Blender de siempre, haga clic en **Salir del Modo Rev**. El idioma (español, inglés o portugués) se elige en el botón de al lado.
+
+El triángulo del extremo derecho de la cinta oculta los botones y deja solo la fila de pestañas, para pantallas pequeñas. El mismo triángulo, o un clic en una pestaña, los trae de vuelta.
+
+### Isométricas de las habitaciones
+
+![La vista isométrica de una cocina](docs/isometric.png)
+
+Con [ArqBoom Bonsai 3D Floor Viewer](https://github.com/danielcarli/ArqBoom-Bonsai-3D-Floor-Viewer) 1.2 o posterior también instalado, **Vistas 3D > Isométricas de las habitaciones** muestra las habitaciones de cada planta. Un clic abre la habitación en la misma pestaña, sin el techo ni las dos paredes de delante. **Girar**, en las propiedades, la muestra desde la esquina siguiente.
 
 ### Cantidades
 

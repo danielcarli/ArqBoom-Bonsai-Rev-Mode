@@ -101,7 +101,8 @@ def errors():
 def all_views():
     storeys = views.Storeys(tool())
     rooms = [r.GlobalId for group in views.rooms_by_storey(tool()).values() for r in group]
-    return ["PROJECT", *(f"{kind}:{key}" for key in storeys.entities for kind in ("PLAN", "FLOOR")), *(f"ELEVATION:{s}" for s in views.ELEVATIONS), *(f"ROOM:{r}" for r in rooms[:4])]
+    return ["PROJECT", *(f"{kind}:{key}" for key in storeys.entities for kind in ("PLAN", "FLOOR")), *(f"ELEVATION:{s}" for s in views.ELEVATIONS), *(f"ROOM:{r}" for r in rooms[:4]),
+            *(f"ISOMETRIC:{r}" for r in rooms[:4] if rev.palettes.isometric.viewer())]
 
 
 def expand():
@@ -125,12 +126,15 @@ def safety():
         yield 0.2
     check(contents() == before, "opening the tab and every view changes nothing in the project")
     check(not errors(), "the ribbon and the palettes draw without errors")
-    for bad in ("PLAN:nothing", "ROOM:'; DROP", "NONSENSE", "", "ELEVATION:UP"):
+    for bad in ("PLAN:nothing", "ROOM:'; DROP", "ISOMETRIC:nothing", "ISOMETRIC:", "NONSENSE", "", "ELEVATION:UP"):
         try:
             result = run("arqrev.show_view", view=bad)
         except RuntimeError:
             result = {"CANCELLED"}
         check(result != {"FINISHED"}, f"a view that does not exist is refused: {bad!r}")
+
+    yield from isometrics()
+    yield from ribbon_height(state)
 
     # quantities, and undo down to the last byte
     run("arqrev.show_view", view="PROJECT")       # the wall below has to be on screen to be selected
@@ -181,6 +185,78 @@ def safety():
     left = [n for n in dir(bpy.types) if n.startswith("ARQREV_")] + [h for h in bpy.app.handlers.load_post if h.__module__.startswith(MODULE)]
     check(not left and not hasattr(bpy.types.WindowManager, "arqrev"), "turning the add-on off leaves nothing behind")
     check(contents() == before, "all of this changed nothing in the project")
+
+
+def isometrics():
+    """The isometric view of a room comes from the Floor Viewer, when it is installed."""
+    isometric, room = rev.palettes.isometric, next(iter(views.rooms_by_storey(tool()).values()))[0].GlobalId
+    if isometric.viewer() is None:
+        print("      the Floor Viewer is not installed: no isometric views")
+        return
+    workspace, space = window().workspace, views.view_context(window())["space_data"]
+    run("arqrev.show_view", view="PROJECT")
+    yield 0.3
+    look = space.shading.light, tuple(space.shading.background_color), space.overlay.show_wireframes
+    run("arqrev.show_view", view=f"ISOMETRIC:{room}")
+    yield 0.5
+    check(workspace == window().workspace and views.current(workspace) == ("ISOMETRIC", room), "the isometric view opens in the Rev Mode tab")
+    check(space.region_3d.view_perspective == "ORTHO" and space.region_3d.use_clip_planes, "it is cut and has no perspective")
+    corners = [workspace[isometric.TURN]]
+    for _ in range(3):
+        run("arqrev.show_view", view=f"ISOMETRIC:{room}", turn=True)
+        yield 0.3
+        corners.append(workspace[isometric.TURN])
+    check(sorted(corners) == [0, 1, 2, 3], f"it turns through the four corners: {corners}")
+    run("arqrev.show_view", view="PROJECT")
+    yield 0.3
+    check((space.shading.light, tuple(space.shading.background_color), space.overlay.show_wireframes) == look, "the next view has its usual look back")
+    check(not space.region_3d.use_clip_planes, "and is not cut")
+    # the Floor Viewer turned off while one of its views is open
+    run("arqrev.show_view", view=f"ISOMETRIC:{room}")
+    yield 0.3
+    name = next(n for n in bpy.context.preferences.addons.keys() if n.endswith(".arqboom_floor_viewer"))
+    bpy.ops.preferences.addon_disable(module=name)
+    yield 0.5
+    check(isometric.viewer() is None and not errors(), "the palettes draw with the Floor Viewer turned off")
+    try:
+        run("arqrev.show_view", view=f"ISOMETRIC:{room}")
+    except RuntimeError:
+        pass
+    yield 0.3
+    check(views.current(workspace) == ("ROOM", room), "without it, the room opens as usual")
+    run("arqrev.show_view", view="PROJECT")
+    yield 0.3
+    check((space.shading.light, space.overlay.show_wireframes) == (look[0], look[2]), "and the usual look is back")
+    bpy.ops.preferences.addon_enable(module=name)
+    yield 0.5
+
+
+def ribbon_height(state):
+    def height():
+        return max((a for a in window().screen.areas if a.type == "PROPERTIES"), key=lambda a: a.width).height
+
+    state.tab = "ARCHITECTURE"
+    normal = height()
+    check(abs(normal - rev.tab.ribbon_height()) < 6, f"the ribbon has the height of its buttons: {normal}")
+    run("arqrev.collapse")
+    yield 0.5
+    check(height() < normal / 2 and not errors(), f"collapsed, only the row of tabs is left: {height()}")
+    state.tab = "MODIFY"
+    yield 0.5
+    check(abs(height() - normal) < 3, "a click on a tab brings the buttons back")
+    with bpy.context.temp_override(window=window(), screen=window().screen):
+        ribbon = max((a for a in window().screen.areas if a.type == "PROPERTIES"), key=lambda a: a.width)
+        bpy.ops.screen.area_move(x=ribbon.x + 200, y=ribbon.y - 1, delta=-60)
+    yield 1
+    check(height() > normal + 50, "a height set by hand is kept")
+    run("arqrev.leave")
+    yield 0.5
+    yield from enter()
+    for _ in range(30):                           # the tab is on screen a little before the ribbon is adjusted
+        if abs(height() - normal) < 3:
+            break
+        yield 0.1
+    check(abs(height() - normal) < 3, "a tab with a tall ribbon, as in version 1.0.0, gets the right height when it opens")
 
 
 def unplug():

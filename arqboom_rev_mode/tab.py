@@ -6,10 +6,12 @@ import bpy
 from . import views
 from .i18n import tr
 
-RIBBON_HEIGHT = 158               # pixels at Blender's normal interface size
+RIBBON_HEIGHT = 94                # pixels at Blender's normal interface size
+COLLAPSED_HEIGHT = 34             # same, with only the row of tabs
 PALETTE_WIDTH = 300
-PROPERTIES_SHARE = 0.5           # of the height of the left column
+PROPERTIES_SHARE = 0.4           # of the height of the left column
 
+fitted = {}                       # window pointer: size of the window and of the interface that the ribbon was fitted to
 previous = {}                     # window pointer: name of the tab to go back to
 
 
@@ -24,6 +26,38 @@ def redrawn(window):
     yield
     while any(a.width < 2 or a.height < 2 for a in window.screen.areas):
         yield
+
+
+def collapsed():
+    addon = bpy.context.preferences.addons.get(__package__)
+    return bool(addon and addon.preferences.collapsed)
+
+
+def ribbon_height():
+    return round((COLLAPSED_HEIGHT if collapsed() else RIBBON_HEIGHT) * bpy.context.preferences.system.ui_scale)
+
+
+def fit_ribbon(window):
+    """Give the ribbon of the open tab the height of its buttons, moving the border below it."""
+    screen = window.screen
+    ribbon = max((a for a in screen.areas if a.type == "PROPERTIES"), key=lambda a: a.width, default=None)
+    if ribbon is None or screen.show_fullscreen or not any(a.y < ribbon.y for a in screen.areas):
+        return                                    # the user maximized an area, or closed the ones below
+    fitted[window.as_pointer()] = signature(window)
+    delta = ribbon.height - ribbon_height()
+    if abs(delta) > 1:
+        with bpy.context.temp_override(window=window, screen=screen):
+            bpy.ops.screen.area_move(x=ribbon.x + ribbon.width // 2, y=ribbon.y - 1, delta=delta)
+
+
+def signature(window):
+    return window.width, window.height, bpy.context.preferences.system.ui_scale
+
+
+def keep_fitted(window):
+    """Blender stretches the ribbon with the window; the buttons keep their size. A height set by hand is left alone."""
+    if fitted.get(window.as_pointer()) != signature(window):
+        fit_ribbon(window)
 
 
 def make_palette(area):
@@ -55,6 +89,7 @@ def style_viewport(space):
     shading.cavity_type = "SCREEN"
     shading.show_xray = False
     overlay.show_overlays = True
+    overlay.show_wireframes, overlay.wireframe_threshold = False, 1.0
     for name in ("show_floor", "show_ortho_grid", "show_axis_x", "show_axis_y", "show_axis_z", "show_cursor", "show_text",
                  "show_object_origins", "show_relationship_lines"):
         setattr(overlay, name, False)
@@ -114,6 +149,10 @@ class ARQREV_OT_enter(bpy.types.Operator):
         if self.window.workspace != workspace:
             self.window.workspace = workspace
         yield
+        while self.window.workspace != workspace:
+            yield
+        yield from redrawn(self.window)
+        fit_ribbon(self.window)
 
     def build(self):
         window = self.window
@@ -146,7 +185,7 @@ class ARQREV_OT_enter(bpy.types.Operator):
                 bpy.ops.view3d.localview(frame_selected=False)
         yield from redrawn(window)
         scale = bpy.context.preferences.system.ui_scale
-        height = min(0.4, RIBBON_HEIGHT * scale / viewport.height)
+        height = min(0.4, ribbon_height() / viewport.height)
         split(window, viewport, "HORIZONTAL", 1 - height)
         yield from redrawn(window)
         below, ribbon = sorted(window.screen.areas, key=lambda a: a.y)
@@ -161,6 +200,7 @@ class ARQREV_OT_enter(bpy.types.Operator):
             if area.type == "PROPERTIES":
                 hide_tabs(window, area)
         style_viewport(views.view_area(window.screen).spaces.active)
+        fit_ribbon(window)
         workspace[views.MARK] = 1
         yield
         with bpy.context.temp_override(**views.view_context(window)):
@@ -204,4 +244,27 @@ class ARQREV_OT_leave(bpy.types.Operator):
         return {"FINISHED"}
 
 
-CLASSES = (ARQREV_OT_enter, ARQREV_OT_leave)
+class ARQREV_OT_collapse(bpy.types.Operator):
+    bl_idname = "arqrev.collapse"
+    bl_label = "Collapse Ribbon"
+
+    @classmethod
+    def description(cls, context, properties):
+        return tr("Show the buttons of the ribbon" if collapsed() else "Leave only the row of tabs, for more room on the screen")
+
+    @classmethod
+    def poll(cls, context):
+        return bool(context.workspace.get(views.MARK))
+
+    def execute(self, context):
+        set_collapsed(context.window, not collapsed())
+        return {"FINISHED"}
+
+
+def set_collapsed(window, value):
+    bpy.context.preferences.addons[__package__].preferences.collapsed = value
+    bpy.context.preferences.is_dirty = True       # Blender keeps it for the next time
+    fit_ribbon(window)
+
+
+CLASSES = (ARQREV_OT_enter, ARQREV_OT_leave, ARQREV_OT_collapse)

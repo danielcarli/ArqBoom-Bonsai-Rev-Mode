@@ -22,6 +22,12 @@ def update_cut(self, context):
         views.update_clip(context.window, self.cut_height)
 
 
+def update_tab(self, context):
+    """A click on a tab brings the buttons back when the ribbon is collapsed."""
+    if tab.collapsed() and context.workspace and context.workspace.get(views.MARK):
+        tab.set_collapsed(context.window, False)
+
+
 def redraw(self=None, context=None):
     for window in bpy.context.window_manager.windows:
         if window.workspace.get(views.MARK):
@@ -34,12 +40,13 @@ def measure(name):
 
 
 class ARQREV_PG_state(bpy.types.PropertyGroup):
-    tab: bpy.props.EnumProperty(name="Tab", items=ribbon.TAB_ITEMS)
+    tab: bpy.props.EnumProperty(name="Tab", items=ribbon.TAB_ITEMS, update=update_tab)
     cut_height: bpy.props.FloatProperty(name="Cut Height", subtype="DISTANCE", unit="LENGTH", default=1.2, min=0.1, max=10, precision=2, step=5,
                                         update=update_cut)
     quantities: bpy.props.StringProperty()         # see quantities.Watch
     show_plans: bpy.props.BoolProperty(name="Floor Plans", default=True)
     show_3d: bpy.props.BoolProperty(name="3D Views", default=True)
+    show_isometrics: bpy.props.BoolProperty(name="Room Isometrics", default=True)
     show_elevations: bpy.props.BoolProperty(name="Elevations", default=False)
     show_rooms: bpy.props.BoolProperty(name="Rooms", default=False)
     show_drawings: bpy.props.BoolProperty(name="Drawings", default=False)
@@ -71,6 +78,8 @@ class ARQREV_preferences(bpy.types.AddonPreferences):
         ],
         update=redraw,
     )
+
+    collapsed: bpy.props.BoolProperty(name="Collapsed Ribbon", options={"HIDDEN"})
 
     def draw(self, context):
         self.layout.prop(self, "language", text=tr("Language"), translate=False)
@@ -124,6 +133,7 @@ def tick():
         if known_objects and new and len(new) < 200:
             views.include_new(window, [o for o in bpy.data.objects if o.session_uid in new])
         known_objects = current
+        tab.keep_fitted(window)
         with context.temp_override(window=window, screen=window.screen):
             changed = palettes.read_fields(bpy.context) | quantities.Watch.look(bpy.context, time())
             if poche.update(window, context.window_manager.arqrev.cut_height) or changed:

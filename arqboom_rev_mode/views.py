@@ -9,9 +9,11 @@ from math import radians
 import bpy
 from mathutils import Euler, Vector
 
+from . import isometric
+
 MARK = "arqboom_rev_mode"         # custom property of our workspace
 VIEW = "arqboom_rev_view"         # custom property of our workspace: the current view
-KINDS = ("PROJECT", "PLAN", "FLOOR", "ROOM", "ELEVATION", "DRAWING")
+KINDS = ("PROJECT", "PLAN", "FLOOR", "ROOM", "ISOMETRIC", "ELEVATION", "DRAWING")
 MIN_STOREY_HEIGHT = 1.5           # m; closer levels (split level, slab level) are not "the storey above"
 CROSSING = 0.5                    # m a piece may rise past the storey above and still be shown with its storey
 CROSSING_TOP = 1.2                # m, same, when the storey above is the last one (usually the roof)
@@ -201,7 +203,7 @@ def clip_box(tool, kind, argument, cut_height):
 def update_clip(window, cut_height):
     """Cut the current view again, for example after a change of the cut height."""
     tool, override = bonsai_tool(), view_context(window)
-    if tool is None or override is None or not window.workspace.get(MARK):
+    if tool is None or override is None or not window.workspace.get(MARK) or current(window.workspace)[0] == "ISOMETRIC":
         return
     box = clip_box(tool, *current(window.workspace), cut_height)
     view = override["space_data"].region_3d
@@ -217,31 +219,42 @@ def storey_of_view(tool, kind, argument):
     """GlobalId of the storey that the view belongs to, or None."""
     if kind in ("PLAN", "FLOOR"):
         return argument
-    if kind == "ROOM":
+    if kind in ("ROOM", "ISOMETRIC"):
         return next((key for key, rooms in rooms_by_storey(tool).items() if any(r.GlobalId == argument for r in rooms)), None)
     return None
 
 
-def show(window, kind, argument, cut_height):
+def show(window, kind, argument, cut_height, corner=None):
     """Build a view in the window's current tab. Returns False when there is no such view, or it is not possible right now."""
     tool, override = bonsai_tool(), view_context(window)
-    if tool is None or override is None or kind not in ANGLES.keys() | {"ELEVATION"} or (kind == "ELEVATION" and argument not in ELEVATIONS):
+    if tool is None or override is None or kind not in ANGLES.keys() | {"ELEVATION", "ISOMETRIC"} or (kind == "ELEVATION" and argument not in ELEVATIONS):
         return False
     area, region, space, layer = override["area"], override["region"], override["space_data"], window.view_layer
     storeys = Storeys(tool)
     storey = storey_of_view(tool, kind, argument)
-    if kind in ("PLAN", "FLOOR", "ROOM") and storey not in storeys.heights:
+    if kind in ("PLAN", "FLOOR", "ROOM", "ISOMETRIC") and storey not in storeys.heights:
         return False
     with bpy.context.temp_override(**override):
         if bpy.context.mode != "OBJECT":
             return False
         if tool.Drawing.get_document_props().active_drawing_id:
             bpy.ops.bim.activate_model()
+        isometric.close(window.workspace, space)
         view = space.region_3d
         view.lock_rotation = False
         view.use_clip_planes = False
         if space.local_view:
             bpy.ops.view3d.localview(frame_selected=False)
+        if kind == "ISOMETRIC":
+            built = isometric.build(window, tool, argument, corner)
+    if kind == "ISOMETRIC":
+        if not built:                             # never leave the tab half way: show the room as usual
+            show(window, "ROOM", argument, cut_height)
+            return False
+        open_storey(window, tool, storeys, kind, argument, storey)
+        area.tag_redraw()
+        return True
+    with bpy.context.temp_override(**override):
         visible = [o for o in layer.objects if o.type == "MESH" and o.visible_get()]
         targets = [o for o in visible if storeys.of(o) == storey] if storey else visible
         if storey and targets:
@@ -260,12 +273,17 @@ def show(window, kind, argument, cut_height):
             frame(area, region, points)
         if box:
             set_clip(view, *box)
-    window.workspace[VIEW] = f"{kind}:{argument}" if argument else kind
-    if storey:                                    # new elements go to the floor on the screen
-        tool.Spatial.set_default_container(storeys.entities[storey])
-        refresh_bonsai()
+    open_storey(window, tool, storeys, kind, argument, storey)
     area.tag_redraw()
     return True
+
+
+def open_storey(window, tool, storeys, kind, argument, storey):
+    """Keep the name of the view, and send new elements to the floor on the screen."""
+    window.workspace[VIEW] = f"{kind}:{argument}" if argument else kind
+    if storey:
+        tool.Spatial.set_default_container(storeys.entities[storey])
+        refresh_bonsai()
 
 
 def isolate(targets, layer):

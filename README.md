@@ -4,7 +4,7 @@
 
 Add-on for [Blender](https://www.blender.org/) with [Bonsai](https://bonsaibim.org/). It adds a tab laid out the way architects know from other BIM programs: a ribbon at the top, properties and a project browser on the left, and floor plans on white with the cut walls in dark grey.
 
-![A floor in 3D, with the quantities out of date](docs/floor.png)
+![A floor in 3D](docs/floor.png)
 
 Drawing and editing are still done by Bonsai. The project is the same IFC file, with or without Rev Mode.
 
@@ -22,7 +22,7 @@ You need Blender 5.1 or later, with Bonsai installed.
 https://raw.githubusercontent.com/danielcarli/ArqBoom-Extensions/main/index.json
 ```
 
-**From a file:** download [`arqboom_rev_mode-1.0.0.zip`](dist/arqboom_rev_mode-1.0.0.zip) (**Download raw file**), do not unzip it, and drag it into the Blender window. Uninstall this copy before you switch to the address above, because two copies of an add-on clash.
+**From a file:** download [`arqboom_rev_mode-1.1.0.zip`](dist/arqboom_rev_mode-1.1.0.zip) (**Download raw file**), do not unzip it, and drag it into the Blender window. Uninstall this copy before you switch to the address above, because two copies of an add-on clash.
 
 ## Use
 
@@ -32,6 +32,14 @@ https://raw.githubusercontent.com/danielcarli/ArqBoom-Extensions/main/index.json
 4. Use the buttons of the ribbon. The bottom of the window says what to click at each step, and **Esc** ends a command.
 
 **Leave Rev Mode** goes back to the usual tabs. The button beside it sets the language: English, Portuguese or Spanish.
+
+The triangle at the right end of the ribbon hides the buttons and leaves only the row of tabs, for small screens. The same triangle, or a click on a tab, brings them back.
+
+### Room isometrics
+
+![The isometric view of a kitchen](docs/isometric.png)
+
+With the [ArqBoom Bonsai 3D Floor Viewer](https://github.com/danielcarli/ArqBoom-Bonsai-3D-Floor-Viewer) 1.2 or later also installed, **3D Views > Room Isometrics** lists the rooms of each floor. A click opens the room in the same tab, without the ceiling and the two walls in front. **Turn**, in the properties, shows it from the next corner.
 
 ### Quantities
 
