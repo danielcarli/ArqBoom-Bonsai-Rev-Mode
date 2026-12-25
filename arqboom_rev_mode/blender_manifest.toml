@@ -1,0 +1,14 @@
+schema_version = "1.0.0"
+id = "arqboom_rev_mode"
+version = "1.0.0"
+name = "ArqBoom Bonsai Rev Mode"
+tagline = "Ribbon, properties palette and project browser for Bonsai"
+maintainer = "ArqBoom"
+type = "add-on"
+tags = ["3D View", "User Interface"]
+blender_version_min = "5.1.0"
+license = ["SPDX:GPL-3.0-or-later"]
+copyright = ["2026 ArqBoom"]
+
+[permissions]
+files = "Save the quantities as a spreadsheet, where you choose"
