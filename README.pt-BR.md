@@ -24,7 +24,7 @@ https://raw.githubusercontent.com/danielcarli/ArqBoom-Extensions/main/index.json
 
 **Pelo arquivo:**
 
-1. Baixe o arquivo [`arqboom_rev_mode-1.1.0.zip`](dist/arqboom_rev_mode-1.1.0.zip) (botão **Download raw file**). Não descompacte.
+1. Baixe o arquivo [`arqboom_rev_mode-1.2.0.zip`](dist/arqboom_rev_mode-1.2.0.zip) (botão **Download raw file**). Não descompacte.
 2. Arraste o zip para dentro da janela do Blender e confirme.
 
 Desinstale essa cópia antes de passar para o endereço acima, porque duas cópias entram em conflito.
@@ -39,6 +39,14 @@ Desinstale essa cópia antes de passar para o endereço acima, porque duas cópi
 Para voltar ao Blender de sempre, clique em **Sair do Modo Rev**. O idioma (português, espanhol ou inglês) fica no botão ao lado.
 
 O triângulo na ponta direita da faixa esconde os botões e deixa só a linha das abas, para telas pequenas. O mesmo triângulo, ou um clique em uma aba, traz os botões de volta.
+
+### Suas próprias plantas
+
+![Um andar com duas plantas próprias](docs/plans.png)
+
+As plantas do navegador são formas de olhar o modelo. **Duplicar planta**, nas propriedades, cria uma planta sua a partir do andar aberto, e ela aparece embaixo desse andar. Cada planta tem o próprio nome, escala, cotas, textos e categorias visíveis: o mesmo andar pode ter uma planta de layout e outra de pisos. **Nova planta de forro** cria uma que olha para cima.
+
+Clique com o botão direito em uma planta sua, um corte ou uma elevação no navegador para **Duplicar**, **Duplicar com detalhamento** (leva junto as cotas e os textos), **Renomear** ou **Apagar**. São desenhos do Bonsai, guardados no arquivo IFC.
 
 ### Isométricas dos ambientes
 
@@ -55,6 +63,7 @@ A área de portas e janelas é a largura vezes a altura que estão no cadastro d
 ## Limites
 
 - Ainda não há atalhos de duas letras.
+- A cota pertence à planta, mas não acompanha uma parede que muda de lugar.
 - Em projetos IFC2X3, o Bonsai não cria portas, janelas, pilares, vigas e telhados novos. O complemento avisa em vez de tentar.
 - O cinza das paredes cortadas aparece só na tela, não nos desenhos para imprimir.
 - Um arquivo com ambientes que fazem parte um do outro, em círculo, trava o próprio Bonsai ao abrir.

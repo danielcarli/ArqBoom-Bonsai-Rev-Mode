@@ -228,15 +228,41 @@ def annotate(object_type):
     return lambda: bpy.ops.arqrev.annotate("INVOKE_DEFAULT", object_type=object_type)
 
 
-def new_drawing(target_view, hint=None):
+class NewDrawingStep:
+    """What changes in the project with a new drawing, as one step that Bonsai can undo."""
+
+    bl_idname = "arqrev.new_drawing"
+    transaction_key = ""
+
+    def __init__(self, known, name):
+        self.known, self.name, self.created = known, name, None
+
+    def _execute(self, context):
+        import bonsai.core.drawing as core
+
+        tool = views.bonsai_tool()
+        bpy.ops.bim.add_drawing()
+        annotations = tool.Ifc.get().by_type("IfcAnnotation")
+        created = self.created = next((a for a in annotations if a.id() not in self.known and a.ObjectType == "DRAWING"), None)
+        if created is None:
+            raise Refusal("Bonsai could not create the drawing")
+        fit_drawing(tool, created)
+        if self.name:
+            core.update_drawing_name(tool.Ifc, tool.Drawing, drawing=created, name=self.name)
+        hide_terrain(tool, created)
+
+
+def new_drawing(target_view, hint=None, name=None):
     """Add a drawing to the project, and open it."""
+    from bonsai.bim.ifc import IfcStore
+
     tool = views.bonsai_tool()
     ifc = tool.Ifc.get()
     known = {a.id() for a in ifc.by_type("IfcAnnotation")}
     props = tool.Drawing.get_document_props()
     if not props.is_editing_drawings:
         bpy.ops.bim.load_drawings()
-    if target_view == "PLAN_VIEW":
+    if target_view in ("PLAN_VIEW", "REFLECTED_PLAN_VIEW"):
         key = views.storey_of_view(tool, *views.current(bpy.context.workspace))
         storey = views.find(tool, key) if key else None
         if storey is None:
@@ -255,12 +281,9 @@ def new_drawing(target_view, hint=None):
         bpy.context.scene.cursor.location = centre
     props.target_view = target_view
     props.location_hint = hint
-    bpy.ops.bim.add_drawing()
-    created = next((a for a in ifc.by_type("IfcAnnotation") if a.id() not in known and a.ObjectType == "DRAWING"), None)
-    if created is None:
-        raise Refusal("Bonsai could not create the drawing")
-    fit_drawing(tool, created)
-    open_drawing(created.id())
+    step = NewDrawingStep(known, name)
+    IfcStore.execute_ifc_operator(step, bpy.context)
+    open_drawing(step.created.id())
     return True
 
 
@@ -279,10 +302,25 @@ def fit_drawing(tool, drawing):
     bpy.ops.bim.update_representation(obj=camera.name)
 
 
+def hide_terrain(tool, drawing):
+    """Seen from above, the terrain is a dark sheet behind the plan. The user can show it again in the properties."""
+    import ifcopenshell.util.element as util
+
+    pset = util.get_pset(drawing, "EPset_Drawing")
+    if pset and "IfcGeographicElement" in tool.Ifc.get().types():     # IFC2X3 does not have this class
+        tool.Ifc.run("pset.edit_pset", pset=tool.Ifc.get().by_id(pset["id"]), properties={"Exclude": "IfcGeographicElement"})
+
+
 def building_points(tool):
     """Corners of all the elements, without the terrain."""
     return [p for o in bpy.context.view_layer.objects if o.type == "MESH" and (e := tool.Ifc.get_entity(o))
             and e.is_a("IfcElement") and not e.is_a("IfcGeographicElement") for p in views.corners(o)]
+
+
+def clean_overlay(space):
+    for name in ("show_floor", "show_ortho_grid", "show_axis_x", "show_axis_y", "show_axis_z", "show_cursor", "show_text",
+                 "show_object_origins", "show_relationship_lines"):
+        setattr(space.overlay, name, False)
 
 
 def open_drawing(drawing_id):
@@ -292,6 +330,7 @@ def open_drawing(drawing_id):
     if space.local_view:
         bpy.ops.view3d.localview(frame_selected=False)
     bpy.ops.bim.activate_drawing(drawing=drawing_id)
+    clean_overlay(space)                          # the style of the drawing turns these on again
     if space.region_3d.view_perspective == "CAMERA":
         bpy.ops.view3d.view_center_camera()
     bpy.context.workspace[views.VIEW] = f"DRAWING:{views.bonsai_tool().Ifc.get().by_id(drawing_id).GlobalId}"

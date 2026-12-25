@@ -4,6 +4,7 @@
 import bpy
 
 from . import views
+from .commands import clean_overlay
 from .i18n import tr
 
 RIBBON_HEIGHT = 94                # pixels at Blender's normal interface size
@@ -90,9 +91,7 @@ def style_viewport(space):
     shading.show_xray = False
     overlay.show_overlays = True
     overlay.show_wireframes, overlay.wireframe_threshold = False, 1.0
-    for name in ("show_floor", "show_ortho_grid", "show_axis_x", "show_axis_y", "show_axis_z", "show_cursor", "show_text",
-                 "show_object_origins", "show_relationship_lines"):
-        setattr(overlay, name, False)
+    clean_overlay(space)
     space.show_region_header = False
     space.show_region_toolbar = False
     space.show_region_ui = False

@@ -22,7 +22,7 @@ Necesita Blender 5.1 o posterior, con Bonsai instalado.
 https://raw.githubusercontent.com/danielcarli/ArqBoom-Extensions/main/index.json
 ```
 
-**Desde el archivo:** descargue [`arqboom_rev_mode-1.1.0.zip`](dist/arqboom_rev_mode-1.1.0.zip) (**Download raw file**), no lo descomprima y arrástrelo a la ventana de Blender. Desinstale esa copia antes de pasar a la dirección de arriba, porque dos copias entran en conflicto.
+**Desde el archivo:** descargue [`arqboom_rev_mode-1.2.0.zip`](dist/arqboom_rev_mode-1.2.0.zip) (**Download raw file**), no lo descomprima y arrástrelo a la ventana de Blender. Desinstale esa copia antes de pasar a la dirección de arriba, porque dos copias entran en conflicto.
 
 ## Usar
 
@@ -34,6 +34,14 @@ https://raw.githubusercontent.com/danielcarli/ArqBoom-Extensions/main/index.json
 Para volver al Blender de siempre, haga clic en **Salir del Modo Rev**. El idioma (español, inglés o portugués) se elige en el botón de al lado.
 
 El triángulo del extremo derecho de la cinta oculta los botones y deja solo la fila de pestañas, para pantallas pequeñas. El mismo triángulo, o un clic en una pestaña, los trae de vuelta.
+
+### Sus propias plantas
+
+![Un nivel con dos plantas propias](docs/plans.png)
+
+Las plantas del navegador son formas de mirar el modelo. **Duplicar planta**, en las propiedades, crea una planta suya a partir del nivel abierto, y aparece debajo de ese nivel. Cada una tiene su propio nombre, escala, cotas, textos y categorías visibles: el mismo nivel puede tener una planta de mobiliario y otra de suelos. **Nueva planta de techo** crea una que mira hacia arriba.
+
+Haga clic derecho en una planta suya, una sección o un alzado del navegador para **Duplicar**, **Duplicar con detalles** (lleva también las cotas y los textos), **Cambiar nombre** o **Borrar**. Son dibujos de Bonsai, guardados en el archivo IFC.
 
 ### Isométricas de las habitaciones
 
@@ -50,6 +58,7 @@ El área de una puerta o ventana es su ancho por su altura nominales. Las piezas
 ## Límites
 
 - Todavía no hay atajos de dos letras.
+- La cota pertenece a la planta, pero no acompaña a un muro que se mueve.
 - En proyectos IFC2X3, Bonsai no puede crear puertas, ventanas, columnas, vigas ni cubiertas nuevas. El complemento avisa en vez de intentarlo.
 - El gris de los muros cortados aparece solo en la pantalla, no en los planos para imprimir.
 - Un archivo con ambientes que forman parte uno del otro, en círculo, bloquea el propio Bonsai al abrirlo.
@@ -66,7 +75,7 @@ python tests/test_security.py            # imports, files, network, permissions,
 # the next two need a Python with ifcopenshell and numpy
 python tests/make_sample.py sample.ifc
 python tests/make_hostile.py sample.ifc hostile.ifc
-# scenarios: safety, hostile, unplug, drawing, performance
+# scenarios: safety, hostile, unplug, drawing, drawings, performance
 blender --enable-event-simulate -P tests/in_blender.py -- safety sample.ifc
 ```
 

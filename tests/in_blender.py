@@ -5,8 +5,8 @@
     blender --enable-event-simulate -P tests/in_blender.py -- SCENARIO PROJECT.ifc
 
 Scenarios: safety (looking changes nothing, undo, other projects, tabs closed), hostile (a damaged file), unplug (turned off in the
-middle of a command), drawing (many
-elements placed in a hurry) and performance. The last line is PASSED or FAILED. The IFC file is not saved.
+middle of a command), drawing (many elements placed in a hurry), drawings (saved plans) and performance. The last line is PASSED or
+FAILED. The IFC file is not saved.
 """
 import faulthandler
 import hashlib
@@ -436,6 +436,138 @@ def drawing():
     check(not errors(), "the ribbon and the palettes draw without errors")
 
 
+def execute(name, /, **arguments):
+    """Without the window that asks for a name."""
+    module, operator = name.split(".")
+    with bpy.context.temp_override(window=window(), screen=window().screen):
+        return getattr(getattr(bpy.ops, module), operator)("EXEC_DEFAULT", True, **arguments)
+
+
+def drawings():
+    """Saved plans: made from a floor plan, duplicated, renamed, deleted, with their own scale and categories."""
+    module = rev.drawings
+    errors()
+    yield from enter()
+    expand()
+    storeys = views.Storeys(tool())
+    storey = next(iter(storeys.entities))
+
+    def listed():
+        plans, others = module.by_storey(tool().Ifc.get(), views.Storeys(tool()))
+        return sorted(d.Name for d in plans.get(storey, ())), sorted(d.Name for d in others)
+
+    def named(name):
+        return next(d for d in module.all_drawings(tool().Ifc.get()) if d.Name == name)
+
+    def shown(category):
+        space = views.view_context(window())["space_data"]
+        found = [o for e in tool().Ifc.get().by_type(category) if (o := tool().Ifc.get_object(e))]
+        return sum(o.visible_get(viewport=space) for o in found)
+
+    old = listed()
+    execute("arqrev.save_plan", storey=storey, name="Plan A")
+    yield 1
+    check(listed()[0] == sorted(old[0] + ["Plan A"]), f"a floor plan becomes a saved plan of its floor: {listed()}")
+    check(views.current(window().workspace) == ("DRAWING", named("Plan A").GlobalId), "and opens")
+    run("arqrev.drawing_scale", drawing_id=named("Plan A").id(), scale=50)
+    camera = tool().Ifc.get_object(named("Plan A"))
+    bpy.context.scene.cursor.location = camera.matrix_world.translation
+    with bpy.context.temp_override(**views.view_context(window())):
+        tool().Drawing.get_annotation_props().object_type = "DIMENSION"
+        bpy.ops.bim.add_annotation()
+        if bpy.context.mode != "OBJECT":
+            bpy.ops.object.mode_set(mode="OBJECT")
+    yield 0.3
+
+    def annotations(name):
+        group = tool().Drawing.get_drawing_group(named(name))
+        return len([e for e in tool().Drawing.get_group_elements(group) if e.ObjectType != "DRAWING"])
+
+    check(annotations("Plan A") == 1, "a dimension goes into the open plan")
+    before = contents()
+    execute("arqrev.duplicate_drawing", drawing_id=named("Plan A").id(), name="Plan B")
+    yield 0.5
+    execute("arqrev.duplicate_drawing", drawing_id=named("Plan A").id(), name="Plan C", annotations=True)
+    yield 0.5
+    check((annotations("Plan B"), annotations("Plan C")) == (0, 1), "duplicated without and with the dimension")
+    check({module.setting(named(n), "HumanScale") for n in ("Plan B", "Plan C")} == {"1:50"}, "the copies keep the scale")
+    run("arqrev.drawing_scale", drawing_id=named("Plan B").id(), scale=100)
+    check([module.setting(named(n), "HumanScale") for n in ("Plan A", "Plan B")] == ["1:50", "1:100"], "and then each has its own")
+    execute("arqrev.open_drawing", drawing_id=named("Plan B").id())
+    yield 0.5
+    walls = shown("IfcWall")
+    run("arqrev.drawing_category", drawing_id=named("Plan B").id(), category="IfcWall")
+    yield 0.5
+    check(walls > 0 and shown("IfcWall") == 0 and not errors(), f"a hidden category leaves the plan ({walls} walls)")
+    execute("arqrev.open_drawing", drawing_id=named("Plan A").id())
+    yield 0.5
+    check(shown("IfcWall") == walls, "but not the plan that it was duplicated from")
+    run("arqrev.drawing_category", drawing_id=named("Plan B").id(), category="IfcWall")
+    yield 0.5
+    check(shown("IfcWall") == walls, "and comes back")
+    for bad in ("Plan A", "plan a", "Plan/ A", "", "  ", "../..", "?*"):
+        check(rename_refused(named("Plan B").id(), bad), f"a name that is taken, or that makes no file, is refused: {bad!r}")
+    execute("arqrev.rename_drawing", drawing_id=named("Plan B").id(), name="  Electrical   plan ")
+    check("Electrical plan" in listed()[0], "renamed")
+    execute("arqrev.delete_drawing", drawing_id=named("Electrical plan").id())
+    yield 0.5
+    check("Electrical plan" not in listed()[0], "deleted")
+    check(views.current(window().workspace) == ("PLAN", storey), "deleting the open plan goes back to the plan of the floor")
+    wrong = next(iter(tool().Ifc.get().by_type("IfcWall"))).id()
+    check(all(execute_refused(f"arqrev.{n}", drawing_id=i) for n in ("delete_drawing", "duplicate_drawing") for i in (wrong, 0, 99999999)),
+          "a wall, or something that does not exist, is not taken for a drawing")
+    # a file that names a drawing outside of its own folder
+    target = os.path.join(bpy.app.tempdir, "precious.svg")
+    for location in (target, "../../precious.svg", "drawings/../../precious.svg", "C:\\precious.svg", "drawings/list.txt"):
+        with open(target, "w", encoding="utf-8") as file:
+            file.write("keep")
+        reference = tool().Drawing.get_drawing_document(named("Plan C"))
+        kept, reference.Location = reference.Location, location
+        ok = execute_refused("arqrev.delete_drawing", drawing_id=named("Plan C").id()) and rename_refused(named("Plan C").id(), "Plan D")
+        check(ok and os.path.exists(target), f"no file outside of the project is deleted or moved: {location[-28:]!r}")
+        reference.Location = kept
+    os.remove(target)
+    execute("arqrev.save_plan", storey=storey, ceiling=True, name="Ceiling A")
+    yield 1
+    check("Ceiling A" in listed()[0] and module.setting(named("Ceiling A"), "TargetView") == "REFLECTED_PLAN_VIEW", "a ceiling plan is listed with its floor")
+    # each command is one step, and undoing it gives the project back to the last byte
+    run("arqrev.show_view", view="PROJECT")
+    yield 0.3
+    for name, arguments in (
+        ("save_plan", {"storey": storey, "name": "Plan U"}), ("duplicate_drawing", {"name": "Plan V"}),
+        ("duplicate_drawing", {"name": "Plan V", "annotations": True}), ("rename_drawing", {"name": "Plan W"}),
+        ("drawing_scale", {"scale": 25}), ("drawing_category", {"category": "IfcDoor"}), ("delete_drawing", {}),
+    ):
+        before = contents()
+        if name != "save_plan":
+            arguments["drawing_id"] = named("Plan A").id()
+        execute(f"arqrev.{name}", **arguments)
+        yield 0.5
+        changed = contents() != before
+        run("arqrev.command", command="undo")
+        yield 0.5
+        check(changed and contents() == before and not errors(), f"undone in one step: {name}{' with texts' if 'annotations' in arguments else ''}")
+        execute("arqrev.open_drawing", drawing_id=named("Plan A").id())
+        yield 0.5
+        check(not errors(), "      and the plan still opens")
+    run("arqrev.show_view", view="PROJECT")
+    yield 0.3
+    check(not errors(), "and the project still opens")
+
+
+def execute_refused(name, /, **arguments):
+    before = contents()
+    try:
+        result = execute(name, **arguments)
+    except RuntimeError:
+        result = {"CANCELLED"}
+    return "FINISHED" not in result and contents() == before
+
+
+def rename_refused(number, name):
+    return execute_refused("arqrev.rename_drawing", drawing_id=number, name=name)
+
+
 def performance():
     elements = len(tool().Ifc.get().by_type("IfcElement"))
     limits = []
@@ -467,19 +599,32 @@ def performance():
             ticks.append(timed(rev.tick))
             yield 0.02
         check(sorted(ticks)[10] < 0.02, f"background work 3 times per second, {view[:7]}: {sorted(ticks)[10] * 1000:.1f} ms (limit 20 ms)")
+    measure("save a plan", 8, lambda: execute("arqrev.save_plan", storey=storeys[0], name="Plan"), 1)
+    plan = next(d for d in rev.drawings.all_drawings(tool().Ifc.get()) if d.Name == "Plan").id()
+    measure("duplicate a plan", 8, lambda: execute("arqrev.duplicate_drawing", drawing_id=plan))
+    for _ in range(7):                            # the browser is drawn below with ten saved plans
+        execute("arqrev.duplicate_drawing", drawing_id=plan)
+    state.show_categories = True
+    yield 1
     drawn = {}
     for cls in PANELS:
         cls.draw = clocked(cls.draw, drawn.setdefault(cls.__name__, []))
     wall = next(o for e in tool().Ifc.get().by_type("IfcWall") if (o := tool().Ifc.get_object(e)))
-    wall.select_set(True)
-    window().view_layer.objects.active = wall
-    for _ in range(10):
-        for area in window().screen.areas:
-            area.tag_redraw()
-        yield 0.1
-    for name, times in drawn.items():
-        middle = sorted(times)[len(times) // 2]
-        check(middle < 0.05, f"draw {name}: {middle * 1000:.1f} ms (limit 50 ms)")
+    for chosen in (None, wall):                   # the properties of the open plan, and then of a wall
+        for obj in window().view_layer.objects.selected[:]:
+            obj.select_set(False)
+        window().view_layer.objects.active = chosen
+        if chosen:
+            chosen.select_set(True)
+        for times in drawn.values():
+            times.clear()
+        for _ in range(10):
+            for area in window().screen.areas:
+                area.tag_redraw()
+            yield 0.1
+        for name, times in drawn.items():
+            middle = sorted(times)[len(times) // 2]
+            check(middle < 0.05, f"draw {name}, {'wall' if chosen else 'saved plan'}: {middle * 1000:.1f} ms (limit 50 ms)")
     measure("check whether the quantities are out of date", 1.0, lambda: quantities.fingerprint(tool().Ifc.get()), 2)
     measure("calculate the quantities", 60, lambda: run("arqrev.quantities"), 1)
     yield 1
@@ -490,7 +635,7 @@ def main():
     bpy.context.preferences.view.show_splash = False
     bpy.ops.bim.load_project(filepath=path)
     yield 2
-    yield from {"safety": safety, "hostile": hostile, "unplug": unplug, "drawing": drawing, "performance": performance}[scenario]()
+    yield from {"safety": safety, "hostile": hostile, "unplug": unplug, "drawing": drawing, "drawings": drawings, "performance": performance}[scenario]()
 
 
 steps = main()

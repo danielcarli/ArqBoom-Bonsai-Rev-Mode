@@ -9,10 +9,10 @@ from time import time
 import bpy
 from bpy.app.handlers import persistent
 
-from . import annotate, commands, palettes, poche, quantities, ribbon, tab, views
+from . import annotate, commands, drawings, palettes, poche, quantities, ribbon, tab, views
 from .i18n import tr
 
-MODULES = (commands, annotate, quantities, ribbon, palettes, tab)
+MODULES = (commands, drawings, annotate, quantities, ribbon, palettes, tab)
 known_objects = set()
 hidden_panels = []                # Blender's own panels of the Tool tab, changed so as not to show in our palettes
 
@@ -49,6 +49,7 @@ class ARQREV_PG_state(bpy.types.PropertyGroup):
     show_isometrics: bpy.props.BoolProperty(name="Room Isometrics", default=True)
     show_elevations: bpy.props.BoolProperty(name="Elevations", default=False)
     show_rooms: bpy.props.BoolProperty(name="Rooms", default=False)
+    show_categories: bpy.props.BoolProperty(name="Visible Categories", default=True)
     show_drawings: bpy.props.BoolProperty(name="Drawings", default=False)
     show_types: bpy.props.BoolProperty(name="Types", default=False)
     # fields of the properties palette, and the values last read from the project
@@ -207,6 +208,7 @@ def register():
     bpy.types.WindowManager.arqrev = bpy.props.PointerProperty(type=ARQREV_PG_state)
     hide_blender_panels()
     poche.register()
+    bpy.types.UI_MT_button_context_menu.prepend(drawings.draw_context_menu)
     bpy.types.VIEW3D_MT_editor_menus.append(draw_enter)
     bpy.app.handlers.load_post.append(project_opened)
     bpy.app.timers.register(tick, first_interval=1, persistent=True)
@@ -222,6 +224,7 @@ def unregister():
     if bpy.app.timers.is_registered(tick):
         bpy.app.timers.unregister(tick)
     bpy.app.handlers.load_post.remove(project_opened)
+    bpy.types.UI_MT_button_context_menu.remove(drawings.draw_context_menu)
     bpy.types.VIEW3D_MT_editor_menus.remove(draw_enter)
     show_blender_panels()
     del bpy.types.WindowManager.arqrev

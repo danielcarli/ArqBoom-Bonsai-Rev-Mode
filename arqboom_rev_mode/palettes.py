@@ -3,7 +3,7 @@
 """The two palettes at the left: Properties, above, and Project Browser, below."""
 import bpy
 
-from . import isometric, quantities, views
+from . import drawings, isometric, quantities, views
 from .commands import ArqRevOperator, Refusal, class_name
 from .i18n import tr
 
@@ -293,7 +293,9 @@ class ARQREV_PT_properties(Palette, bpy.types.Panel):
         kind, argument = views.current(context.workspace)
         column = self.section("Open View")
         name = views.find(tool, argument) if argument and kind != "ELEVATION" else None
-        self.line(column, "View", tr(KIND_NAMES[kind]))
+        drawing = drawings.open_one(context)
+        target = drawings.setting(drawing, "TargetView") if drawing else None
+        self.line(column, "View", tr(TARGET_NAMES.get(target, KIND_NAMES[kind])))
         if name is not None:
             self.line(column, "Name", views.label(name))
         elif kind == "ELEVATION":
@@ -305,6 +307,9 @@ class ARQREV_PT_properties(Palette, bpy.types.Panel):
                 self.line(column, "Level", length_text(context, heights[storey]))
         if kind == "PLAN":
             self.field(column, state, "cut_height", "Cut Height")
+            drawings.draw_plan_actions(self.layout.column(align=True), argument)
+        if drawing is not None:
+            self.draw_drawing(context, column, drawing)
         if kind in ("ROOM", "ISOMETRIC") and isometric.viewer():
             row = self.layout.row(align=True)
             row.scale_y = 1.2
@@ -315,6 +320,30 @@ class ARQREV_PT_properties(Palette, bpy.types.Panel):
                 button.view, button.turn = f"ISOMETRIC:{argument}", True
                 row.operator("arqrev.show_view", text=tr("Back to Room"), icon="LOOP_BACK", translate=False).view = f"ROOM:{argument}"
         self.layout.label(text=tr("Click an element to see its properties"), icon="INFO", translate=False)
+
+    def draw_drawing(self, context, column, drawing):
+        """Scale, commands and categories of the open drawing."""
+        row = column.split(factor=0.42)
+        row.label(text=tr("Scale"), translate=False)
+        row.menu("ARQREV_MT_drawing_scale", text=drawings.setting(drawing, "HumanScale") or "-", translate=False)
+        drawings.draw_actions(self.layout.column(align=True), drawing.id())
+        box, state = self.layout.box(), context.window_manager.arqrev
+        row = box.row()
+        row.alignment = "LEFT"
+        opened = state.show_categories
+        row.prop(state, "show_categories", text=tr("Visible Categories"), icon="DOWNARROW_HLT" if opened else "RIGHTARROW", emboss=False, translate=False)
+        if not opened:
+            return
+        column, hidden = box.column(align=True), drawings.hidden_categories(drawing)
+        if hidden is None:
+            column.label(text=tr("This drawing has a filter made in Bonsai. Change it there"), icon="INFO", translate=False)
+            return
+        for category, name in drawings.categories(views.bonsai_tool().Ifc.get()):
+            row = column.row(align=True)
+            row.alignment = "LEFT"
+            shown = "CHECKBOX_DEHLT" if category in hidden else "CHECKBOX_HLT"
+            button = row.operator("arqrev.drawing_category", text=name, icon=shown, emboss=False, translate=False)
+            button.drawing_id, button.category = drawing.id(), category
 
     def draw_element(self, context, obj, element):
         import ifcopenshell.util.element as util
@@ -370,6 +399,7 @@ class ARQREV_PT_properties(Palette, bpy.types.Panel):
 
 
 KIND_NAMES = {"PROJECT": "Whole Project", "PLAN": "Floor Plan", "FLOOR": "3D View", "ROOM": "Room", "ISOMETRIC": "Isometric View", "ELEVATION": "Elevation", "DRAWING": "Drawing"}
+TARGET_NAMES = {"PLAN_VIEW": "Floor Plan", "REFLECTED_PLAN_VIEW": "Ceiling Plan", "SECTION_VIEW": "Section", "ELEVATION_VIEW": "Elevation"}
 
 
 def length_text(context, value):
@@ -407,9 +437,12 @@ class ARQREV_PT_browser(Palette, bpy.types.Panel):
         tree = layout.column(align=True)
         levels = [(key, views.label(storey)) for key, storey in reversed(storeys.entities.items())]
 
+        plans, others = drawings.by_storey(ifc, storeys)
         if self.branch(tree, "show_plans", "Floor Plans"):
             for key, name in levels:
                 self.leaf(tree, name, f"PLAN:{key}", "MESH_GRID")
+                for drawing in plans.get(key, ()):
+                    self.drawing_leaf(tree, drawing, drawings.PLANS[drawings.setting(drawing, "TargetView")], 4)
         if self.branch(tree, "show_3d", "3D Views"):
             self.leaf(tree, tr("Whole Project"), "PROJECT", "HOME")
             for key, name in levels:
@@ -425,13 +458,9 @@ class ARQREV_PT_browser(Palette, bpy.types.Panel):
         if self.branch(tree, "show_rooms", "Rooms"):
             self.room_leaves(tree, tool, levels, "ROOM", "MOD_WIREFRAME")
         if self.branch(tree, "show_drawings", "Drawings"):
-            drawings = [a for a in ifc.by_type("IfcAnnotation") if a.ObjectType == "DRAWING"]
-            for drawing in sorted(drawings, key=lambda d: d.Name or ""):
-                here = self.present == f"DRAWING:{drawing.GlobalId}"
-                row = self.indent(tree, 2)
-                row.operator("arqrev.open_drawing", text=drawing.Name or "-", icon="GREASEPENCIL", emboss=here, depress=here,
-                             translate=False).drawing_id = drawing.id()
-            if not drawings:
+            for drawing in others:
+                self.drawing_leaf(tree, drawing, "GREASEPENCIL", 2)
+            if not others:
                 self.note(tree, "None yet: use the Annotate tab")
         if self.branch(tree, "show_types", "Types"):
             groups = {}
@@ -478,6 +507,11 @@ class ARQREV_PT_browser(Palette, bpy.types.Panel):
     def leaf(self, tree, text, view, icon, steps=2):
         here = view == self.present
         self.indent(tree, steps).operator("arqrev.show_view", text=text, icon=icon, emboss=here, depress=here, translate=False).view = view
+
+    def drawing_leaf(self, tree, drawing, icon, steps):
+        here = self.present == f"DRAWING:{drawing.GlobalId}"
+        row = self.indent(tree, steps)
+        row.operator("arqrev.open_drawing", text=drawing.Name or "-", icon=icon, emboss=here, depress=here, translate=False).drawing_id = drawing.id()
 
     def note(self, tree, text):
         row = self.indent(tree, 2)
