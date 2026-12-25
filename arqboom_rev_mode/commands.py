@@ -208,6 +208,15 @@ def align(face):
     return run
 
 
+def attach():
+    tool = views.bonsai_tool()
+    elements = [e for o in bpy.context.selected_objects if (e := tool.Ifc.get_entity(o))]
+    if not any(e.is_a("IfcWall") for e in elements) or not any(e.is_a("IfcSlab") or e.is_a("IfcRoof") for e in elements):
+        raise Refusal("Select the walls and the roof or slab above them")
+    bpy.ops.bim.extend_walls_to_underside()
+    return True
+
+
 def flip():
     if bpy.context.active_object is None:
         raise Refusal("Select an element first")
@@ -363,6 +372,14 @@ COMMANDS = {
     "extend": Command("Extend", "own:extend", "Extend the first selected wall to the last one", "selection", two_walls(lambda: bpy.ops.bim.extend_walls_to_wall())),
     "flip": Command("Flip", "own:flip", "Flip the sides of a wall or the opening of a door", "selection", flip),
     "align": Command("Align", "own:align", "Align the outer faces of the selected walls with the last selected wall", "selection", align("EXTERIOR")),
+    "array": Command("Array", "own:array", "Copy the selection several times, at equal distances", "selection", lambda: bpy.ops.arqrev.array("INVOKE_DEFAULT")),
+    "mirror": Command("Mirror", "own:mirror", "Copy the selection to the other side of a line", "selection", lambda: bpy.ops.arqrev.mirror("INVOKE_DEFAULT")),
+    "offset": Command("Offset", "own:offset", "Copy the selected walls in parallel, at a distance", "selection", lambda: bpy.ops.arqrev.offset("INVOKE_DEFAULT")),
+    "split": Command("Split Wall", "own:split", "Split the selected wall in two, with a click", "selection", lambda: bpy.ops.arqrev.split("INVOKE_DEFAULT")),
+    "merge": Command("Merge Walls", "own:merge", "Make one wall of two selected walls in line", "selection", two_walls(lambda: bpy.ops.bim.merge_wall())),
+    "attach": Command("Attach to Roof", "own:attach", "Extend the selected walls up to the selected roof or slab", "selection", attach),
+    "new_level": Command("New Level", "own:new_level", "Add a floor to the project, at the height you type", run=lambda: bpy.ops.arqrev.add_level("INVOKE_DEFAULT")),
+    "new_grid": Command("New Grid", "own:new_grid", "Add grid lines, with letters and numbers", run=lambda: bpy.ops.arqrev.add_grid("INVOKE_DEFAULT")),
     "delete": Command("Delete", "own:delete", "Delete the selection from the project", "selection", delete),
     "measure": Command("Measure", "own:measure", "Measure a distance: click two points. Nothing is added to the project", run=measure),
     "dimension": Command("Dimension", "own:dimension", "Add a dimension to the open drawing", "drawing", annotate("DIMENSION")),
@@ -433,7 +450,10 @@ class ARQREV_OT_command(ArqRevOperator, bpy.types.Operator):
     @classmethod
     def description(cls, context, properties):
         command = COMMANDS.get(properties.command)
-        return tr(command.tip) if command else ""
+        from .shortcuts import of
+
+        keys = of(properties.command)
+        return "" if command is None else f"{tr(command.tip)} ({keys})" if keys else tr(command.tip)
 
     def run(self):
         return COMMANDS[self.command].run()
@@ -469,19 +489,18 @@ class ARQREV_OT_new_drawing(ArqRevOperator, bpy.types.Operator):
         return new_drawing(self.target_view, self.side)
 
 
-class ARQREV_OT_add_room(bpy.types.Operator):
-    bl_idname = "arqrev.add_room"
-    bl_label = "Room"
+class PointOperator:
+    """Waits for a click on the plane at the height self.level, and gives the point to picked()."""
+
     bl_options = {"INTERNAL"}
 
     def invoke(self, context, event):
-        tool = views.bonsai_tool()
-        storey = views.storey_of_view(tool, *views.current(context.workspace))
-        if storey is None:
-            self.report({"WARNING"}, tr("Open a floor plan in the project browser first"))
+        try:
+            self.start(context)
+        except Refusal as refusal:
+            self.report({"WARNING"}, tr(str(refusal)))
             return {"CANCELLED"}
-        self.level = views.Storeys(tool).heights[storey]
-        context.workspace.status_text_set(tr("Click inside an area closed by walls. Esc: cancel"))
+        context.workspace.status_text_set(tr(self.message))
         context.window.cursor_modal_set("CROSSHAIR")
         context.window_manager.modal_handler_add(self)
         return {"RUNNING_MODAL"}
@@ -501,6 +520,29 @@ class ARQREV_OT_add_room(bpy.types.Operator):
         point = intersect_line_plane(origin, origin + direction, Vector((0, 0, self.level)), Vector((0, 0, 1)))
         if point is None:
             return {"RUNNING_MODAL"}
+        self.picked(context, point)
+        return self.end(context, {"FINISHED"})
+
+    def end(self, context, result):
+        context.workspace.status_text_set(None)
+        context.window.cursor_modal_restore()
+        return result
+
+
+class ARQREV_OT_add_room(PointOperator, bpy.types.Operator):
+    bl_idname = "arqrev.add_room"
+    bl_label = "Room"
+
+    message = "Click inside an area closed by walls. Esc: cancel"
+
+    def start(self, context):
+        tool = views.bonsai_tool()
+        storey = views.storey_of_view(tool, *views.current(context.workspace))
+        if storey is None:
+            raise Refusal("Open a floor plan in the project browser first")
+        self.level = views.Storeys(tool).heights[storey]
+
+    def picked(self, context, point):
         ifc = views.bonsai_tool().Ifc.get()
         before = len(ifc.by_type("IfcSpace"))
         bpy.ops.object.select_all(action="DESELECT")
@@ -514,12 +556,6 @@ class ARQREV_OT_add_room(bpy.types.Operator):
             self.report({"WARNING"}, tr("No closed area was found there"))
         else:
             self.report({"INFO"}, tr("Room created"))
-        return self.end(context, {"FINISHED"})
-
-    def end(self, context, result):
-        context.workspace.status_text_set(None)
-        context.window.cursor_modal_restore()
-        return result
 
 
 class ARQREV_MT_component(bpy.types.Menu):

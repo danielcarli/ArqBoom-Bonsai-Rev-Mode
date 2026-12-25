@@ -9,11 +9,12 @@ from time import time
 import bpy
 from bpy.app.handlers import persistent
 
-from . import annotate, commands, drawings, families, palettes, poche, quantities, ribbon, tab, views
+from . import annotate, commands, drawings, families, gridlines, modify, palettes, poche, quantities, ribbon, shortcuts, tab, views
 from .i18n import tr
 
-MODULES = (commands, drawings, annotate, quantities, families, ribbon, palettes, tab)
+MODULES = (commands, drawings, annotate, quantities, families, modify, shortcuts, ribbon, palettes, tab)
 known_objects = set()
+undone = []                       # not empty when tick() has to look at the view again
 hidden_panels = []                # Blender's own panels of the Tool tab, changed so as not to show in our palettes
 
 
@@ -93,9 +94,11 @@ class ARQREV_preferences(bpy.types.AddonPreferences):
     )
 
     collapsed: bpy.props.BoolProperty(name="Collapsed Ribbon", options={"HIDDEN"})
+    shortcuts: bpy.props.BoolProperty(name="Two-Letter Shortcuts", default=True)
 
     def draw(self, context):
         self.layout.prop(self, "language", text=tr("Language"), translate=False)
+        self.layout.prop(self, "shortcuts", text=tr("Two-Letter Shortcuts"), translate=False)
 
 
 class ARQREV_OT_language(bpy.types.Operator):
@@ -146,6 +149,9 @@ def tick():
         if known_objects and new and len(new) < 200:
             views.include_new(window, [o for o in bpy.data.objects if o.session_uid in new])
         known_objects = current
+        if undone:
+            undone.clear()
+            views.restore(window)
         tab.keep_fitted(window)
         with context.temp_override(window=window, screen=window.screen):
             changed = palettes.read_fields(bpy.context) | quantities.Watch.look(bpy.context, time())
@@ -164,6 +170,12 @@ def tick():
 def project_opened(*_):
     """A new Blender file: forget the previous project."""
     known_objects.clear()
+    shortcuts.register()
+
+
+@persistent
+def after_undo(*_):
+    undone.append(True)
 
 
 def not_in_rev_mode(cls, context):
@@ -220,15 +232,21 @@ def register():
     bpy.types.WindowManager.arqrev = bpy.props.PointerProperty(type=ARQREV_PG_state)
     hide_blender_panels()
     poche.register()
+    gridlines.register()
+    shortcuts.register()
     bpy.types.UI_MT_button_context_menu.prepend(drawings.draw_context_menu)
     bpy.types.VIEW3D_MT_editor_menus.append(draw_enter)
     bpy.app.handlers.load_post.append(project_opened)
+    bpy.app.handlers.undo_post.append(after_undo)
+    bpy.app.handlers.redo_post.append(after_undo)
     bpy.app.timers.register(tick, first_interval=1, persistent=True)
 
 
 def unregister():
     annotate.stop()
     poche.unregister()
+    gridlines.unregister()
+    shortcuts.unregister()
     for window in bpy.context.window_manager.windows:      # what a command that was waiting for a click leaves behind
         window.cursor_modal_restore()
     for workspace in bpy.data.workspaces:
@@ -236,6 +254,8 @@ def unregister():
     if bpy.app.timers.is_registered(tick):
         bpy.app.timers.unregister(tick)
     bpy.app.handlers.load_post.remove(project_opened)
+    bpy.app.handlers.undo_post.remove(after_undo)
+    bpy.app.handlers.redo_post.remove(after_undo)
     bpy.types.UI_MT_button_context_menu.remove(drawings.draw_context_menu)
     bpy.types.VIEW3D_MT_editor_menus.remove(draw_enter)
     show_blender_panels()

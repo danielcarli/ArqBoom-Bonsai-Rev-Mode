@@ -24,7 +24,7 @@ https://raw.githubusercontent.com/danielcarli/ArqBoom-Extensions/main/index.json
 
 **Pelo arquivo:**
 
-1. Baixe o arquivo [`arqboom_rev_mode-1.3.0.zip`](dist/arqboom_rev_mode-1.3.0.zip) (botão **Download raw file**). Não descompacte.
+1. Baixe o arquivo [`arqboom_rev_mode-1.4.0.zip`](dist/arqboom_rev_mode-1.4.0.zip) (botão **Download raw file**). Não descompacte.
 2. Arraste o zip para dentro da janela do Blender e confirme.
 
 Desinstale essa cópia antes de passar para o endereço acima, porque duas cópias entram em conflito.
@@ -56,6 +56,24 @@ Clique com o botão direito em uma planta sua, um corte ou uma elevação no nav
 
 O lápis, ou **Editar tipo** nas propriedades, abre o que todas as peças de um tipo têm em comum: o nome, as camadas de uma parede ou laje, ou a largura e a altura de uma porta ou janela feita no Bonsai. A janela diz quantas peças vão mudar e também pode criar um tipo novo. Peças sem tipo aparecem pelo nome e são mudadas uma a uma.
 
+### Cópias, níveis, eixos e atalhos
+
+![Eixos em uma planta e uma cadeira repetida pela Matriz](docs/modify.png)
+
+A aba **Modificar** tem **Matriz**, que repete peças em distâncias iguais, **Espelhar**, **Paralela**, que cria uma parede ao lado de outra, **Dividir parede**, **Unir paredes** e **Anexar ao telhado**. As paredes copiadas levam junto as portas e janelas.
+
+**Nível**, na aba **Arquitetura**, cria um andar com a própria planta. **Eixos** desenha as linhas com números e letras, que aparecem nas plantas.
+
+Com o mouse sobre o desenho, digite duas letras, uma depois da outra, para começar um comando. Depois da primeira, o rodapé da janela mostra as opções.
+
+| | |
+|---|---|
+| Construir | `WA` parede, `DR` porta, `WN` janela, `CL` pilar, `BM` viga, `SB` laje, `RF` telhado, `ST` escada, `RL` guarda-corpo, `CM` componente, `RM` ambiente, `LL` nível, `GR` eixos |
+| Modificar | `MD` selecionar, `MV` mover, `CO` copiar, `RO` girar, `AR` matriz, `MM` espelhar, `DE` apagar, `TR` unir no canto, `EX` estender, `AL` alinhar, `OF` paralela, `SL` dividir parede, `AT` anexar ao telhado |
+| Anotar | `DI` cota, `TX` texto, `ME` medir |
+
+Na aba do Modo Rev, eles ocupam o lugar das teclas de uma letra do Blender, como o `G` de mover. Para voltar a elas, desmarque **Atalhos de duas letras** na aba **Vista**.
+
 ### Isométricas dos ambientes
 
 ![A vista isométrica de uma cozinha](docs/isometric.png)
@@ -70,7 +88,7 @@ A área de portas e janelas é a largura vezes a altura que estão no cadastro d
 
 ## Limites
 
-- Ainda não há atalhos de duas letras.
+- **Espelhar** gira a cópia, não inverte a forma dela. Confira o lado em que as portas abrem.
 - Portas e janelas que vieram de outro programa como forma fixa não mudam de tamanho.
 - A cota pertence à planta, mas não acompanha uma parede que muda de lugar.
 - Em projetos IFC2X3, o Bonsai não cria portas, janelas, pilares, vigas e telhados novos. O complemento avisa em vez de tentar.

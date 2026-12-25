@@ -5,7 +5,7 @@ import bpy
 
 from . import quantities, tab, views
 from .commands import COMMANDS, allowed, icon_id
-from .i18n import tr
+from .i18n import preferences, tr
 
 TABS = {                          # name, and groups of commands
     "ARCHITECTURE": ("Architecture", (
@@ -13,6 +13,7 @@ TABS = {                          # name, and groups of commands
         ("stair", "railing"),
         ("room",),
         ("component", "types"),
+        ("new_level", "new_grid"),
     )),
     "ANNOTATE": ("Annotate", (
         ("measure",),
@@ -21,8 +22,8 @@ TABS = {                          # name, and groups of commands
     )),
     "MODIFY": ("Modify", (
         ("select",),
-        ("move", "copy", "rotate", "delete"),
-        ("trim", "extend", "align", "flip"),
+        ("move", "copy", "rotate", "array", "mirror", "delete"),
+        ("trim", "extend", "align", "offset", "split", "merge", "attach", "flip"),
         ("measure",),
     )),
     "QUANTITIES": ("Quantities", (
@@ -71,6 +72,8 @@ def draw_view_options(row, context):
     column = row.box().column(align=True)
     column.prop(space, "show_region_header", text=tr("Blender Menus"), translate=False, toggle=True)
     column.prop(space, "show_region_toolbar", text=tr("Bonsai Toolbar"), translate=False, toggle=True)
+    if preferences():
+        row.box().column().prop(preferences(), "shortcuts", text=tr("Two-Letter Shortcuts"), translate=False)
 
 
 class ARQREV_PT_ribbon(bpy.types.Panel):

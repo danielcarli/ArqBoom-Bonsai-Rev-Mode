@@ -256,9 +256,10 @@ def show(window, kind, argument, cut_height, corner=None):
         return True
     with bpy.context.temp_override(**override):
         visible = [o for o in layer.objects if o.type == "MESH" and o.visible_get()]
-        targets = [o for o in visible if storeys.of(o) == storey] if storey else visible
+        targets, grid = [o for o in visible if storeys.of(o) == storey] if storey else visible, []
         if storey and targets:
-            isolate(targets, layer)
+            grid = [o for o in visible if kind == "PLAN" and is_grid(tool, o)]
+            isolate(targets + grid, layer)
         view.view_perspective = "PERSP" if kind not in ("PLAN", "ELEVATION") and bpy.context.window_manager.arqrev.perspective else "ORTHO"
         angles = ELEVATIONS[argument] if kind == "ELEVATION" else ANGLES[kind]
         view.view_rotation = Euler([radians(a) for a in angles]).to_quaternion()
@@ -268,7 +269,7 @@ def show(window, kind, argument, cut_height, corner=None):
             points = [Vector((box[i][0], box[j][1], box[k][2])) for i in (0, 1) for j in (0, 1) for k in (0, 1)]
         else:                                     # the terrain would make the building look small
             building = [o for o in targets if (e := tool.Ifc.get_entity(o)) and e.is_a("IfcElement") and not e.is_a("IfcGeographicElement")]
-            points = [p for o in building or targets for p in corners(o)]
+            points = [p for o in (building or targets) + grid for p in corners(o)]
         if points:
             frame(area, region, points)
         if box:
@@ -276,6 +277,12 @@ def show(window, kind, argument, cut_height, corner=None):
     open_storey(window, tool, storeys, kind, argument, storey)
     area.tag_redraw()
     return True
+
+
+def is_grid(tool, obj):
+    """Grid lines show in all the plans; Bonsai draws them over the elements."""
+    element = tool.Ifc.get_entity(obj)
+    return element is not None and element.is_a("IfcGridAxis")
 
 
 def open_storey(window, tool, storeys, kind, argument, storey):
@@ -315,6 +322,18 @@ def refresh_bonsai():
         print("ArqBoom Rev Mode:", error)
 
 
+def restore(window):
+    """Undo and redo bring back an older list of what the isolated view shows, often with all the floors: put it right."""
+    tool, area = bonsai_tool(), view_area(window.screen)
+    kind, argument = current(window.workspace)
+    if tool is None or area is None or kind not in ("PLAN", "FLOOR", "ROOM", "ISOMETRIC"):
+        return
+    if kind == "ISOMETRIC" or not area.spaces.active.local_view:
+        show(window, kind, argument, bpy.context.window_manager.arqrev.cut_height, window.workspace.get(isometric.TURN))
+    else:
+        include_new(window, window.view_layer.objects)
+
+
 def include_new(window, objects):
     """Bring objects created since the last call into the isolated view of the open tab.
 
@@ -326,6 +345,6 @@ def include_new(window, objects):
     storey = storey_of_view(tool, *current(window.workspace))
     storeys = Storeys(tool)
     for obj in objects:
-        key = storeys.of(obj)
+        key = storey if current(window.workspace)[0] == "PLAN" and is_grid(tool, obj) else storeys.of(obj)
         if key is not None and obj.name in window.view_layer.objects:
             obj.local_view_set(area.spaces.active, key == storey)

@@ -22,7 +22,7 @@ You need Blender 5.1 or later, with Bonsai installed.
 https://raw.githubusercontent.com/danielcarli/ArqBoom-Extensions/main/index.json
 ```
 
-**From a file:** download [`arqboom_rev_mode-1.3.0.zip`](dist/arqboom_rev_mode-1.3.0.zip) (**Download raw file**), do not unzip it, and drag it into the Blender window. Uninstall this copy before you switch to the address above, because two copies of an add-on clash.
+**From a file:** download [`arqboom_rev_mode-1.4.0.zip`](dist/arqboom_rev_mode-1.4.0.zip) (**Download raw file**), do not unzip it, and drag it into the Blender window. Uninstall this copy before you switch to the address above, because two copies of an add-on clash.
 
 ## Use
 
@@ -51,6 +51,24 @@ Right-click a plan of yours, a section or an elevation in the browser to **Dupli
 
 The pencil, or **Edit Type** in the properties, opens what all the pieces of a type have in common: its name, the layers of a wall or slab, or the width and height of a door or window made in Bonsai. The window says how many pieces will change, and can make a new type instead. Pieces without a type are listed by name and changed one by one.
 
+### Copies, levels, grids and shortcuts
+
+![Grid lines on a floor plan, and a chair repeated by Array](docs/modify.png)
+
+The **Modify** tab has **Array**, to repeat pieces at equal steps, **Mirror**, **Offset** for a parallel wall, **Split Wall**, **Merge Walls** and **Attach to Roof**. Copied walls bring their doors and windows along.
+
+**Level**, in the **Architecture** tab, adds a floor with its own plan. **Grid** draws numbered and lettered lines, which show on the plans.
+
+With the mouse over the drawing, type two letters to start a command, one after the other. After the first letter, the bottom of the window lists the choices.
+
+| | |
+|---|---|
+| Build | `WA` wall, `DR` door, `WN` window, `CL` column, `BM` beam, `SB` floor, `RF` roof, `ST` stair, `RL` railing, `CM` component, `RM` room, `LL` level, `GR` grid |
+| Modify | `MD` select, `MV` move, `CO` copy, `RO` rotate, `AR` array, `MM` mirror, `DE` delete, `TR` trim to corner, `EX` extend, `AL` align, `OF` offset, `SL` split wall, `AT` attach to roof |
+| Annotate | `DI` dimension, `TX` text, `ME` measure |
+
+In the Rev Mode tab they take the place of Blender's one-letter keys, such as `G` to move. To have those back, untick **Two-Letter Shortcuts** in the **View** tab.
+
 ### Room isometrics
 
 ![The isometric view of a kitchen](docs/isometric.png)
@@ -65,7 +83,7 @@ The area of a door or window is its nominal width times its height. Pieces witho
 
 ## Limits
 
-- No two-letter shortcuts yet.
+- **Mirror** turns the copy, it does not reverse its shape. Check which way the doors open.
 - Doors and windows that came from another program as fixed shapes cannot change size.
 - A dimension belongs to its plan, but does not follow a wall that moves.
 - In IFC2X3 projects Bonsai cannot create new doors, windows, columns, beams and roofs. The add-on says so instead of trying.
@@ -84,7 +102,7 @@ python tests/test_security.py            # imports, files, network, permissions,
 # the next two need a Python with ifcopenshell and numpy
 python tests/make_sample.py sample.ifc
 python tests/make_hostile.py sample.ifc hostile.ifc
-# scenarios: safety, hostile, unplug, drawing, drawings, families, performance
+# scenarios: safety, hostile, unplug, drawing, drawings, families, modify, performance
 blender --enable-event-simulate -P tests/in_blender.py -- safety sample.ifc
 ```
 

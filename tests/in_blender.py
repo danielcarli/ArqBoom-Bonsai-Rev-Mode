@@ -5,8 +5,8 @@
     blender --enable-event-simulate -P tests/in_blender.py -- SCENARIO PROJECT.ifc
 
 Scenarios: safety (looking changes nothing, undo, other projects, tabs closed), hostile (a damaged file), unplug (turned off in the
-middle of a command), drawing (many elements placed in a hurry), drawings (saved plans), families (types) and
-performance. The last line is PASSED or FAILED. The IFC file is not saved.
+middle of a command), drawing (many elements placed in a hurry), drawings (saved plans), families (types), modify
+(array, mirror, levels, shortcuts) and performance. The last line is PASSED or FAILED. The IFC file is not saved.
 """
 import faulthandler
 import hashlib
@@ -16,6 +16,7 @@ import time
 import traceback
 
 import bpy
+from mathutils import Vector
 
 scenario, path = sys.argv[sys.argv.index("--") + 1:][:2]
 MODULE = next(m for m in bpy.context.preferences.addons.keys() if m.endswith(".arqboom_rev_mode"))
@@ -672,6 +673,186 @@ def families():
     state.browser = "VIEWS"
 
 
+def modify():
+    """Array, mirror, offset, split, levels, grid lines, and the two-letter shortcuts."""
+    from bpy_extras.view3d_utils import location_3d_to_region_2d
+
+    errors()
+    yield from enter()
+    ifc = tool().Ifc.get()
+    storey = next(iter(views.Storeys(tool()).entities))
+    run("arqrev.show_view", view=f"PLAN:{storey}")
+    yield 0.5
+    space = views.view_context(window())["space_data"]
+
+    def seen(category):
+        return [e for e in ifc.by_type(category) if (o := tool().Ifc.get_object(e)) and o.type == "MESH" and o.visible_get(viewport=space)]
+
+    def select(*elements):
+        for obj in list(bpy.context.selected_objects):
+            obj.select_set(False)
+        window().view_layer.objects.active = None
+        for element in elements:
+            obj = tool().Ifc.get_object(element)
+            obj.select_set(True)
+            window().view_layer.objects.active = obj
+
+    def place(element):
+        obj = tool().Ifc.get_object(element)
+        return obj.matrix_world @ (sum((Vector(c) for c in obj.bound_box), Vector()) / 8)
+
+    def written(element):
+        import ifcopenshell.util.placement as placement
+
+        in_file = placement.get_local_placement(element.ObjectPlacement)[:3, 3] * quantities.length_scale(ifc)
+        return (Vector(in_file) - Vector(tool().Surveyor.get_absolute_matrix(tool().Ifc.get_object(element))[:3, 3])).length < 1e-4
+
+    def tried(name, elements, text, look, category, more, /, **arguments):
+        """Runs the command, looks at the result, undoes it, and compares the project."""
+        ids = [e.GlobalId for e in elements]
+        select(*elements)
+        yield 0.1
+        before, known = contents(), {e.id() for e in ifc.by_type(category)}
+        result = execute(f"arqrev.{name}", **arguments)
+        yield 0.5
+        new = [e for e in ifc.by_type(category) if e.id() not in known]
+        good = result == {"FINISHED"} and len(new) == more and look(new, [ifc.by_guid(i) for i in ids])
+        check(good and not errors(), f"{text}: {len(new)} new")
+        run("arqrev.command", command="undo")
+        yield 0.5
+        check(contents() == before and not errors(), "      undone in one step")
+        yield 0.5
+        check(len(seen("IfcWall")) == len(walls), "      and the plan still shows only its floor")
+
+    walls = seen("IfcWall")
+    long = max(walls, key=lambda e: max(tool().Ifc.get_object(e).dimensions[:2]))
+    others = [w for w in walls if w != long]
+    near = lambda a, b: (a - b).length < 1e-3
+    yield from tried("array", others[:1], "array of a wall", lambda new, old: all(map(written, new)) and all(
+        any(near(place(n), place(old[0]) + Vector((0.5 * i, 0.25 * i, 0))) for n in new) for i in (1, 2, 3)), "IfcWall", 3, count=4, x=0.5, y=0.25)
+    right = max(p.x for p in views.corners(tool().Ifc.get_object(others[0]))) + 1
+    yield from tried("mirror", others[:1], "mirror to the right", lambda new, old: written(new[0]) and near(
+        place(new[0]), Vector((2 * right - place(old[0]).x, *place(old[0]).yz))), "IfcWall", 1, axis="VERTICAL", distance=1)
+    yield from tried("mirror", [others[0], long], "mirror across a wall", lambda new, old: abs(
+        abs((place(new[0]) - place(old[1])).dot(tool().Ifc.get_object(old[1]).matrix_world.col[1].to_3d()))
+        - abs((place(old[0]) - place(old[1])).dot(tool().Ifc.get_object(old[1]).matrix_world.col[1].to_3d()))) < 1e-3, "IfcWall", 1, axis="LAST")
+    yield from tried("offset", [long], "parallel wall", lambda new, old: written(new[0]) and abs((tool().Ifc.get_object(new[0]).matrix_world.translation
+                     - tool().Ifc.get_object(old[0]).matrix_world.translation).length - 0.8) < 1e-3, "IfcWall", 1, distance=0.8)
+    hosted = [e for e in seen("IfcDoor") + seen("IfcWindow") if e.FillsVoids]
+    if hosted:
+        host = lambda e: e.FillsVoids[0].RelatingOpeningElement.VoidsElements[0].RelatingBuildingElement
+        yield from tried("array", hosted[:1], "a copied door or window opens the same wall", lambda new, old: bool(new[0].FillsVoids) and host(new[0]) == host(old[0]),
+                         hosted[0].is_a(), 1, count=2, x=0.1)
+    heights = list(views.Storeys(tool()).heights.values())
+    yield from tried("add_level", [], "new level", lambda new, old: new[0].Name == "Top" and "Top" in [s.Name for s in views.Storeys(tool()).entities.values()]
+                     and abs(max(views.Storeys(tool()).heights.values()) - heights[-1] - 3) < 1e-4 and written(new[0]), "IfcBuildingStorey", 1, name="Top", height=heights[-1] + 3)
+    yield from tried("add_grid", [], "grid lines, seen on the plan", lambda new, old: len(seen("IfcGridAxis")) == 7, "IfcGridAxis", 7, numbers=4, letters=3)
+
+    before = contents()
+    for text, name, elements, arguments in (
+        ("array with nothing selected", "array", [], {}), ("array with no distance", "array", [long], {"x": 0, "y": 0, "z": 0}),
+        ("array with too many copies", "array", walls[:4], {"count": 200}), ("mirror without the line", "mirror", [long], {"axis": "LAST"}),
+        ("level at the height of another", "add_level", [], {"name": "X", "height": heights[0]}), ("level without a name", "add_level", [], {"name": " ", "height": 99}),
+    ):
+        select(*elements)
+        check(execute(f"arqrev.{name}", **arguments) == {"CANCELLED"} and contents() == before, f"refused: {text}")
+
+    region = views.view_context(window())["region"]
+    middle = [region.x + region.width // 2, region.y + region.height // 2]
+
+    def event(kind, value="PRESS"):
+        window().event_simulate(type=kind, value=value, x=middle[0], y=middle[1])
+
+    def keys(letters):
+        for letter in letters:
+            event(letter)
+            yield 0.05
+            event(letter, "RELEASE")
+            yield 0.05
+        yield 0.3
+
+    yield 1
+    layered = [w for w in walls if tool().Parametric.is_path_connectable_wall(w)]
+    print(f"      {len(layered)} walls that Bonsai can split")
+    if layered:
+        wall = max(layered, key=lambda e: max(tool().Ifc.get_object(e).dimensions[:2]))
+        select(wall)
+        for _ in range(4):
+            event("MOUSEMOVE", "NOTHING")
+            yield 0.05
+        before = contents()
+        yield from keys("SL")
+        check([o.bl_idname for o in window().modal_operators] == ["ARQREV_OT_split"], "S L waits for the click that splits the wall")
+        pixel = location_3d_to_region_2d(region, space.region_3d, place(wall))
+        middle[:] = int(region.x + pixel.x), int(region.y + pixel.y)
+        event("MOUSEMOVE", "NOTHING")
+        yield 0.1
+        event("LEFTMOUSE")
+        yield 0.1
+        event("LEFTMOUSE", "RELEASE")
+        yield 1
+        halves = [w for w in seen("IfcWall") if w not in walls] + [ifc.by_guid(wall.GlobalId)]
+        check(len(seen("IfcWall")) == len(walls) + 1 and not errors(), "and the click makes two walls of it")
+        middle_state = contents()
+        select(*halves)
+        run("arqrev.command", command="merge")
+        yield 0.5
+        check(len(seen("IfcWall")) == len(walls) and not errors(), "merged into one again")
+        run("arqrev.command", command="undo")
+        yield 1
+        check(contents() == middle_state and not errors(), "      undone in one step")
+        run("arqrev.command", command="undo")
+        yield 0.5
+        check(contents() == before and not errors(), "      undone in one step")
+        above = [e for e in ifc.by_type("IfcSlab") if (o := tool().Ifc.get_object(e)) and o.type == "MESH" and o.matrix_world.translation.z > place(ifc.by_guid(wall.GlobalId)).z]
+        if above:
+            run("arqrev.show_view", view="PROJECT")
+            select(above[0], ifc.by_guid(wall.GlobalId))
+            before = contents()
+            run("arqrev.command", command="attach")
+            yield 0.5
+            check(contents() != before and not errors(), "a wall attached to a slab")
+            run("arqrev.command", command="undo")
+            yield 0.5
+            check(contents() == before and not errors(), "      undone in one step")
+            run("arqrev.show_view", view=f"PLAN:{storey}")
+            yield 0.5
+    select(long)
+    before = contents()
+    yield from keys("QM")                         # nothing starts with Q
+    event("ESC")
+    yield 0.2
+    yield from keys("WQ")
+    check(not window().modal_operators and contents() == before, "letters that are no command do nothing")
+    event("W")
+    yield 0.1
+    check([o.bl_idname for o in window().modal_operators] == ["ARQREV_OT_shortcut"], "the first letter waits for the second")
+    yield 2.5
+    check(not window().modal_operators, "      but not for ever")
+    deaf = []
+    for letter in sorted({keys[0] for keys in rev.shortcuts.KEYS}):
+        event(letter)
+        yield 0.1
+        if [o.bl_idname for o in window().modal_operators] != ["ARQREV_OT_shortcut"]:
+            deaf.append(letter)
+        event(letter, "RELEASE")
+        event("ESC")
+        yield 0.1
+        event("ESC", "RELEASE")
+        yield 0.1
+    check(not deaf, f"every first letter is heard before Blender and Bonsai use it {deaf}")
+    yield from keys("DE")
+    check(len(seen("IfcWall")) == len(walls) - 1, "D E deletes the selection")
+    run("arqrev.command", command="undo")
+    yield 0.5
+    check(contents() == before and not errors(), "      undone in one step")
+    rev.i18n.preferences().shortcuts = False
+    event("W")
+    yield 0.2
+    check("ARQREV_OT_shortcut" not in [o.bl_idname for o in window().modal_operators], "turned off, the keys are Blender's again")
+    rev.i18n.preferences().shortcuts = True
+
+
 def performance():
     elements = len(tool().Ifc.get().by_type("IfcElement"))
     limits = []
@@ -750,7 +931,7 @@ def main():
     bpy.context.preferences.view.show_splash = False
     bpy.ops.bim.load_project(filepath=path)
     yield 2
-    yield from {"safety": safety, "hostile": hostile, "unplug": unplug, "drawing": drawing, "drawings": drawings, "families": families, "performance": performance}[scenario]()
+    yield from {"safety": safety, "hostile": hostile, "unplug": unplug, "drawing": drawing, "drawings": drawings, "families": families, "modify": modify, "performance": performance}[scenario]()
 
 
 steps = main()
